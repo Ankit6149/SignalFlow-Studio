@@ -112,14 +112,14 @@ function TodayWorkStateSection({ items, label, description, tone, onRetry, busyI
   );
 }
 
-function TodayComingUpSection({ items }) {
+function TodayComingUpSection({ items, onCopy }) {
   if (!items.length) return null;
   return (
     <section className={styles.comingUpSection} aria-label="coming up">
       <div className={styles.queueHeader}>
         <div>
           <span>COMING UP</span>
-          <p>Approved exact destination revisions that are editorially ready for a future schedule or publication step. Durable scheduling is not enabled yet, so no date is implied.</p>
+          <p>Approved drafts, ready to post. Scheduling is not automated yet — copy the exact approved text and post it yourself.</p>
         </div>
         <small>{items.length} piece{items.length === 1 ? "" : "s"}</small>
       </div>
@@ -136,7 +136,7 @@ function TodayComingUpSection({ items }) {
               <p>{item.canonicalIntent || item.purpose}</p>
               <div className={styles.comingUpDestinations}>
                 {item.destinations.map((destination) => (
-                  <span key={destination.platformVariantId}>{destinationLabel(destination.destination)} · exact revision approved</span>
+                  <span key={destination.platformVariantId}>{destinationLabel(destination.destination)} · exact revision approved{(destination.content || destination.segments?.length) ? <button type="button" onClick={() => onCopy?.(destination)}>Copy {destinationLabel(destination.destination)} text</button> : null}</span>
                 ))}
               </div>
             </div>
@@ -276,6 +276,20 @@ export default function TodayWorkspace() {
     }
   }
 
+  async function copyExactText(source) {
+    const text = source.segments?.length ? source.segments.join("\n\n") : String(source.content || "");
+    if (!text.trim()) {
+      setMessage({ type: "error", text: "There is no text to copy for this draft yet." });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage({ type: "success", text: `Copied the exact ${destinationLabel(source.destination)} text. Paste it where you post — SignalFlow has not published it.` });
+    } catch {
+      setMessage({ type: "error", text: "Copy did not work in this browser. Select the draft text and copy it manually." });
+    }
+  }
+
   async function approve(item) {
     const mediaState = mediaPreviewStates[item.decisionId];
     if (item.mediaBindings?.length && !mediaState?.ready) {
@@ -295,7 +309,7 @@ export default function TodayWorkspace() {
       action,
       item.mediaBindings?.length
         ? `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved as this exact text + media combination.`
-        : `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved exactly.`,
+        : `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved exactly. Find it under Coming up to copy and post it.`,
     );
   }
 
@@ -376,6 +390,11 @@ export default function TodayWorkspace() {
     && decisions.length === 0
     && workState.length === 0
     && opportunityCount === 0;
+  const showCaptureStarter = !inboxLoading && !allClear
+    && localDecisionStatus === "ready"
+    && decisions.length === 0
+    && workState.length === 0
+    && opportunityCount === 0;
 
   return (
     <WorkspaceShell activeItem="today" statusLabel="Decision inbox · Personal Alpha" statusTone="ready">
@@ -389,13 +408,13 @@ export default function TodayWorkspace() {
           <Link className={styles.planLink} href="/plan">Advanced planning</Link>
         </header>
 
-        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
+        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
         {hostedDecisionStatus === "error" && (
-          <div className={`${styles.message} ${styles.message_error}`} role="status">{hostedUnavailableText(hostedDecisionError)}</div>
+          <div className={`${styles.message} ${styles.message_error}`} role="alert">{hostedUnavailableText(hostedDecisionError)}</div>
         )}
 
         {inboxLoading && (
-          <section className={styles.loading} aria-live="polite">Reconstructing what needs your judgment…</section>
+          <section className={styles.loading} aria-live="polite">Checking what needs your judgment…</section>
         )}
 
         {!inboxLoading && (
@@ -476,6 +495,7 @@ export default function TodayWorkspace() {
                         <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} onClick={() => approve(item)} disabled={busy || blocked || mediaApprovalBlocked}>{blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve"}</button>
                         <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={busy}>Request change</button>
                         <button type="button" className={styles.quietAction} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={busy}>Reject</button>
+                        <button type="button" className={styles.quietAction} onClick={() => copyExactText(item)} disabled={busy}>Copy text</button>
                       </div>
                     </div>
                   )}
@@ -524,7 +544,16 @@ export default function TodayWorkspace() {
           />
         )}
 
-        {!inboxLoading && <TodayComingUpSection items={comingUp} />}
+        {!inboxLoading && <TodayComingUpSection items={comingUp} onCopy={copyExactText} />}
+
+        {showCaptureStarter && (
+          <section className={styles.empty}>
+            <span>START HERE</span>
+            <h2>Capture your first Signal.</h2>
+            <p>Write down one thing that happened in your work. SignalFlow will decide whether it is worth saying, draft it in your voice, and bring the exact text back here for your approval.</p>
+            <div><Link href="/signals">Capture a Signal</Link><Link href="/voice">Set your voice</Link></div>
+          </section>
+        )}
 
         {!inboxLoading && allClear && (
           <section className={styles.empty}>

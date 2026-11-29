@@ -10,8 +10,8 @@ export default function Loading() {
           <span />
           <span />
         </div>
-        <h1>Preparing your workspace</h1>
-        <p>Loading your Signals, decisions, planning context, and current workspace state.</p>
+        <h1>Loading SignalFlow</h1>
+        <p>One moment.</p>
       </section>
     </main>
   );

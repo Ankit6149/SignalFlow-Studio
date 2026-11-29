@@ -137,7 +137,7 @@ export default function PlanWorkspace() {
           <Link className={styles.captureLink} href="/signals">+ Capture another signal</Link>
         </header>
 
-        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
+        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
 
         {!opportunities.length ? (
           <section className={styles.empty}>

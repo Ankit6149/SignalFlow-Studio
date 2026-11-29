@@ -61,7 +61,7 @@ test("Today Coming up stays truthful about approved exact work without pretendin
   const component = await source("../components/TodayWorkspace.js");
   assert.match(component, /COMING UP/);
   assert.match(component, /NOT SCHEDULED/);
-  assert.match(component, /Durable scheduling is not enabled yet/);
+  assert.match(component, /Scheduling is not automated yet/);
   assert.match(component, /item\.destinations\.map/);
   assert.match(component, /exact revision approved/);
   assert.match(component, /mergeTodayComingUp/);

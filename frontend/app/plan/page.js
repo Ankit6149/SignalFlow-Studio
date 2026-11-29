@@ -1,7 +1,7 @@
 import PlanWorkspace from "../../components/PlanWorkspace";
 
 export const metadata = {
-  title: "Plan · SignalFlow Studio",
+  title: "Plan",
   description: "Review worthwhile content opportunities and choose the narrative direction before generation.",
 };
 

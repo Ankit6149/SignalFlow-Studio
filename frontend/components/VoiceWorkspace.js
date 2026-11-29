@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserStyleMemoryApplication } from "../lib/application/browserStyleMemoryApplication.mjs";
@@ -97,6 +98,8 @@ export default function VoiceWorkspace() {
   const [memoryBusyId, setMemoryBusyId] = useState(null);
   const [editingMemoryId, setEditingMemoryId] = useState(null);
   const [editingMemoryText, setEditingMemoryText] = useState("");
+  const [returnTo, setReturnTo] = useState("");
+  const [justSaved, setJustSaved] = useState(false);
 
   const application = useMemo(() => createBrowserIdentityApplication({
     getStorage: () => window.localStorage,
@@ -125,6 +128,10 @@ export default function VoiceWorkspace() {
   }, [application, styleApplication]);
 
   useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    const target = new URLSearchParams(window.location.search).get("returnTo") || "";
+    if (["/signals", "/today", "/plan"].includes(target)) setReturnTo(target);
+  }, []);
 
   function update(key, value) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -137,7 +144,8 @@ export default function VoiceWorkspace() {
     try {
       const saved = await application.saveMinimalProfile(form);
       setProfile(saved);
-      setMessage({ type: "success", text: "Voice saved as a new explicit profile version. Previous versions remain in browser-local history." });
+      setJustSaved(true);
+      setMessage({ type: "success", text: "Voice saved. You can refine it any time — previous versions remain in browser-local history." });
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "SignalFlow could not save this Voice profile." });
     } finally {
@@ -220,7 +228,9 @@ export default function VoiceWorkspace() {
           </div>
         </header>
 
-        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
+        {returnTo && !justSaved && <div className={styles.message} role="status">You came here because a draft needs your voice first. The defaults below are enough to start — save once, then continue. You can refine everything later.</div>}
+        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
+        {returnTo && justSaved && <div className={styles.message} role="status"><Link href={returnTo}>Continue to {returnTo === "/signals" ? "Signals" : returnTo === "/today" ? "Today" : "Plan"} →</Link></div>}
 
         <div className={styles.layout}>
           <form className={styles.form} onSubmit={save}>

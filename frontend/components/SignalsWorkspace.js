@@ -315,7 +315,7 @@ export default function SignalsWorkspace() {
       await reload();
       setMessage({
         type: "success",
-        text: "Signal saved in this browser. Nothing was generated or published. Use Create campaign when you want SignalFlow to handle the safe middle work; Find ideas remains available when you want to inspect the plan yourself.",
+        text: "Signal saved in this browser. Nothing was generated or published. Use Prepare for review when you want SignalFlow to draft it for your judgment; Find ideas remains available when you want to inspect the plan yourself.",
       });
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "The signal could not be saved." });
@@ -343,7 +343,7 @@ export default function SignalsWorkspace() {
     setPrepareBusyId(signalId);
     setMessage({
       type: "info",
-      text: "Creating a campaign from this Signal. SignalFlow will stop in Plan or Voice instead of making unsafe assumptions when confidence, evidence, identity, privacy, or strategy boundaries need your judgment.",
+      text: "Preparing this Signal for review. SignalFlow will stop in Plan or Voice instead of guessing when confidence, evidence, identity, privacy, or strategy boundaries need your judgment.",
     });
     try {
       const result = await autopilotApplication.prepareSignal(signalId);
@@ -354,7 +354,7 @@ export default function SignalsWorkspace() {
         return;
       }
       if (result.status === "needs_voice") {
-        window.location.assign("/voice");
+        window.location.assign("/voice?returnTo=/signals");
         return;
       }
       if (result.status === "needs_plan") {
@@ -450,7 +450,7 @@ export default function SignalsWorkspace() {
           <div>
             <p className={styles.eyebrow}>SIGNALS · OWNER ALPHA</p>
             <h1 id="signals-title">Capture the work. Let SignalFlow prepare the decision.</h1>
-            <p>A Signal is context worth keeping: a thought, release, lesson, milestone, question, or event. Save it without forcing content. Create campaign lets SignalFlow do the safe middle work and return the final judgment to Today; it stops in Plan or Voice when your decision is needed.</p>
+            <p>A Signal is context worth keeping: a thought, release, lesson, milestone, question, or event. Save it without forcing content. Prepare for review lets SignalFlow do the middle work and return the final judgment to Today; it stops in Plan or Voice when your decision is needed.</p>
           </div>
           <div className={styles.principleCard}>
             <span>OWNER-FIRST CONTRACT</span>
@@ -487,9 +487,9 @@ export default function SignalsWorkspace() {
               </label>
 
               <div className={styles.fieldGrid}>
-                <label><span>Kind</span><select value={form.signalKind} onChange={(event) => updateForm("signalKind", event.target.value)}>{KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                </div><details className={styles.fullField}><summary>Add details (optional) — kind, project, privacy, date, boundaries</summary><div className={styles.fieldGrid}><label><span>Kind</span><select value={form.signalKind} onChange={(event) => updateForm("signalKind", event.target.value)}>{KIND_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
                 <label><span>Project reference <em>optional</em></span><input value={form.projectId} onChange={(event) => updateForm("projectId", event.target.value)} placeholder="signalflow-studio" maxLength={240} /></label>
-                <label><span>Privacy</span><select value={form.privacyClassification} onChange={(event) => updateForm("privacyClassification", event.target.value)}>{PRIVACY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                <label><span>Privacy</span><select value={form.privacyClassification} onChange={(event) => updateForm("privacyClassification", event.target.value)}>{PRIVACY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>{["device_private", "restricted"].includes(form.privacyClassification) && <small>Heads up: drafts cannot be prepared from Device private or Restricted Signals yet, because no on-device model route is wired up. You can still save it as a private note.</small>}
                 <label><span>When it happened <em>optional</em></span><input type="datetime-local" value={form.occurredAt} onChange={(event) => updateForm("occurredAt", event.target.value)} /></label>
               </div>
 
@@ -498,7 +498,7 @@ export default function SignalsWorkspace() {
                 <textarea value={form.boundaryNote} onChange={(event) => updateForm("boundaryNote", event.target.value)} placeholder="For example: do not mention the client name or expose private repository details." rows={3} maxLength={4000} />
               </label>
 
-              <div className={styles.formFooter}>
+              </details><div className={styles.formFooter}>
                 <div><strong>Stored locally in this browser</strong><span>Saving does not call AI, approve content, or publish anything.</span></div>
                 <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save signal"}</button>
               </div>
@@ -637,7 +637,7 @@ export default function SignalsWorkspace() {
                           <div className={styles.signalActions}>
                             {isActive && (
                               <>
-                                <button type="button" className={styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>{prepareBusyId === signal.signalId ? "Creating…" : "Create campaign"}</button>
+                                <button type="button" className={styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>{prepareBusyId === signal.signalId ? "Preparing…" : "Prepare for review"}</button>
                                 <button type="button" className={styles.quietButton} onClick={() => findIdeas(signal.signalId)} disabled={busy} title="Open the opportunity and plan manually">{ideaBusyId === signal.signalId ? "Finding ideas…" : "Find ideas"}</button>
                               </>
                             )}

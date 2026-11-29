@@ -29,6 +29,9 @@ export async function POST(request) {
   const accessError = requireOwnerAccess(request);
   const isOwner = accessError === null;
   const gatewayCredential = isOwner ? readVercelRuntimeOidcToken(request, process.env) : "";
+  if (!isOwner) {
+    return json({ ok: false, code: "owner_session_required", error: "Unlock owner access to let SignalFlow do this work. Use the unlock panel on this page, then try again." }, 401);
+  }
 
   try {
     const body = await request.json();
@@ -105,7 +108,7 @@ export async function POST(request) {
       },
     });
   } catch (error) {
-    const status = error?.code === "inference_privacy_route_denied" ? 403 : 500;
+    const status = error?.code === "inference_privacy_route_denied" ? 403 : error instanceof TypeError ? 400 : 500;
     return json({
       ok: false,
       code: error?.code || "opportunity_evaluation_error",

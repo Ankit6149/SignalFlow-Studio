@@ -5,7 +5,10 @@ import { malformedProviderResponse, ProviderError } from "./providerErrors.mjs";
  * Executes a prompt, requests JSON, and performs robust string-to-JSON repairs.
  */
 export async function generateJSON({ provider, prompt, modelOverride = null, config = {} }) {
-  const rawText = await generateText({ provider, prompt, modelOverride, config });
+  // Structured JSON contracts do not benefit from unbounded model
+  // "thinking"; bound it to zero by default so the output budget is
+  // spent on the answer. Callers may override config.thinkingBudget.
+  const rawText = await generateText({ provider, prompt, modelOverride, config: { thinkingBudget: 0, ...config } });
   
   if (!rawText || typeof rawText !== "string") {
     throw new ProviderError({

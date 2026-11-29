@@ -14,7 +14,7 @@ export async function generateGemini(prompt, modelOverride = null, config = {}) 
 
   // Attempt generating JSON response first
   try {
-    return await makeGeminiRequest(prompt, model, apiKey, true, config.maxTokens, config.signal);
+    return await makeGeminiRequest(prompt, model, apiKey, true, config.maxTokens, config.signal, config.thinkingBudget);
   } catch (jsonErr) {
     const errorMsg = jsonErr.message || "";
     // If the error message suggests responseMimeType is not supported, or it is a 400 parameter error, retry in text mode
@@ -26,7 +26,7 @@ export async function generateGemini(prompt, modelOverride = null, config = {}) 
       errorMsg.includes("400")
     ) {
       try {
-        return await makeGeminiRequest(prompt, model, apiKey, false, config.maxTokens, config.signal);
+        return await makeGeminiRequest(prompt, model, apiKey, false, config.maxTokens, config.signal, config.thinkingBudget);
       } catch (textErr) {
         throw new Error(`Gemini request failed: ${textErr.message}`);
       }
@@ -35,7 +35,7 @@ export async function generateGemini(prompt, modelOverride = null, config = {}) 
   }
 }
 
-async function makeGeminiRequest(prompt, model, apiKey, useJsonMode, maxTokens, signal = null) {
+async function makeGeminiRequest(prompt, model, apiKey, useJsonMode, maxTokens, signal = null, thinkingBudget = null) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const body = {
@@ -53,6 +53,14 @@ async function makeGeminiRequest(prompt, model, apiKey, useJsonMode, maxTokens, 
       maxOutputTokens: maxTokens || 3000
     }
   };
+
+  // Gemini 2.5 "thinking" tokens are charged against maxOutputTokens.
+  // Unbounded thinking can consume the whole budget and truncate the
+  // visible JSON mid-string (finishReason MAX_TOKENS), so structured
+  // callers pass an explicit bound. Older models reject thinkingConfig.
+  if (String(model).includes("2.5") && Number.isFinite(Number(thinkingBudget))) {
+    body.generationConfig.thinkingConfig = { thinkingBudget: Number(thinkingBudget) };
+  }
 
   if (useJsonMode) {
     body.generationConfig.responseMimeType = "application/json";
@@ -92,7 +100,11 @@ async function makeGeminiRequest(prompt, model, apiKey, useJsonMode, maxTokens, 
   }
 
   const data = await resp.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const candidate = data?.candidates?.[0];
+  if (candidate?.finishReason === "MAX_TOKENS") {
+    throw new Error("Gemini response was truncated because the output token limit was reached. Retry the destination.");
+  }
+  const rawText = (candidate?.content?.parts || []).filter((part) => !part?.thought).map((part) => part?.text || "").join("");
 
   if (!rawText) {
     throw new Error("Empty candidate response returned by Gemini API.");

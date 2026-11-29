@@ -1,8 +1,10 @@
 {
   "name": "SignalFlow Studio",
   "short_name": "SignalFlow",
+  "id": "/today",
   "description": "An approval-first content operating system in progress, with a usable manual Studio today and broader automation added transparently over time.",
-  "start_url": "/",
+  "lang": "en",
+  "start_url": "/today",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f3efe5",
@@ -11,10 +13,48 @@
   "categories": ["business", "productivity", "social"],
   "icons": [
     {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Review decisions",
+      "short_name": "Review",
+      "url": "/today",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Capture a Signal",
+      "short_name": "Capture",
+      "url": "/signals",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Create a campaign",
+      "short_name": "Create",
+      "url": "/studio",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

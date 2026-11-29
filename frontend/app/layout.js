@@ -1,6 +1,7 @@
 import "../app/globals.css";
 import "../app/app-workspace.css";
 import "../app/studio-product.css";
+import ServiceWorkerRegistration from "../components/ServiceWorkerRegistration";
 import WorkspaceAccessibility from "../components/WorkspaceAccessibility";
 import { CampaignEditorSessionProvider } from "../lib/studio/CampaignEditorSessionContext.js";
 
@@ -186,15 +187,21 @@ export const metadata = {
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",
-    apple: "/icon.svg",
+    apple: "/icons/apple-touch-icon.png",
   },
   manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "SignalFlow",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f5f2eb",
+  viewportFit: "cover",
+  themeColor: "#11110f",
   colorScheme: "light",
 };
 
@@ -212,6 +219,7 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
+        <ServiceWorkerRegistration />
         <WorkspaceAccessibility />
         <CampaignEditorSessionProvider>
           {children}

@@ -1,7 +1,7 @@
 import VoiceWorkspace from "../../components/VoiceWorkspace";
 
 export const metadata = {
-  title: "Voice · SignalFlow Studio",
+  title: "Voice",
   description: "Define explicit identity, desired perception, voice, boundaries and platform expression for SignalFlow generation.",
 };
 

@@ -12,15 +12,15 @@ test("Signals keeps Prepare for review as the decision-first primary path", asyn
   const text = await source();
   assert.match(text, /createBrowserGoldenPathAutopilotApplication/);
   assert.match(text, /autopilotApplication\.prepareSignal\(signalId\)/);
-  assert.match(text, />\s*\{prepareBusyId === signal\.signalId \? "Creating…" : "Create campaign"\}\s*</);
+  assert.match(text, />\s*\{prepareBusyId === signal\.signalId \? "Preparing…" : "Prepare for review"\}\s*</);
   assert.match(text, /className=\{styles\.ideaButton\} onClick=\{\(\) => prepareForReview\(signal\.signalId\)\}/);
 });
 
-test("Create campaign keeps the existing gated autopilot path instead of bypassing Plan or Voice", async () => {
+test("Prepare for review keeps the existing gated autopilot path instead of bypassing Plan or Voice", async () => {
   const text = await source("../components/SignalsWorkspace.js");
   assert.match(text, /autopilotApplication\.prepareSignal\(signalId\)/);
-  assert.match(text, /Create campaign/);
-  assert.match(text, /stop in Plan or Voice instead of making unsafe assumptions/);
+  assert.match(text, /Prepare for review/);
+  assert.match(text, /stop in Plan or Voice instead of guessing/);
   assert.match(text, /result\.status === "needs_voice"/);
   assert.match(text, /result\.status === "needs_plan"/);
   assert.match(text, /result\.status === "blocked_privacy"/);
@@ -33,7 +33,7 @@ test("Signals preserves bounded escalation routes instead of guessing", async ()
   assert.match(text, /result\.status === "ready_for_judgment"/);
   assert.match(text, /window\.location\.assign\("\/today"\)/);
   assert.match(text, /result\.status === "needs_voice"/);
-  assert.match(text, /window\.location\.assign\("\/voice"\)/);
+  assert.match(text, /window\.location\.assign\("\/voice\?returnTo=\/signals"\)/);
   assert.match(text, /result\.status === "needs_plan"/);
   assert.match(text, /result\.status === "blocked_privacy"/);
   assert.match(text, /result\.status === "not_worth_posting"/);
@@ -52,5 +52,5 @@ test("Signals UI owns no provider, threshold, legacy launch-kit, or storage muta
   assert.doesNotMatch(text, /\/api\/launch_kit/);
   assert.doesNotMatch(text, /generateJSON|DEFAULT_MODEL_PROVIDER|minimumScore|minimumConfidence|AUTOPILOT_THRESHOLDS/);
   assert.doesNotMatch(text, /localStorage\.(?:setItem|removeItem|clear)\s*\(/);
-  assert.match(text, /stop in Plan or Voice instead of making unsafe assumptions when confidence, evidence, identity, privacy, or strategy boundaries need your judgment/);
+  assert.match(text, /stop in Plan or Voice instead of guessing when confidence, evidence, identity, privacy, or strategy boundaries need your judgment/);
 });

@@ -83,8 +83,8 @@ function ProductTheatre() {
           </article>
           <div className={styles.reviewAction}>
             <div><span>Exact revision</span><small>Changes require approval again</small></div>
-            <button type="button">Request change</button>
-            <button type="button">Approve</button>
+            <button type="button" disabled aria-hidden="true" tabIndex={-1}>Request change</button>
+            <button type="button" disabled aria-hidden="true" tabIndex={-1}>Approve</button>
           </div>
           <span className={styles.laneCaption}>You decide. SignalFlow carries everything else.</span>
         </section>
@@ -99,7 +99,7 @@ export default function LandingPage() {
       <header className={styles.header}>
         <a className={styles.brand} href="#top"><BrandMark tone="dark" /></a>
         <nav aria-label="Public navigation"><a href="#why">Why SignalFlow</a><a href="#flow">How it works</a><a href="#control">Control</a></nav>
-        <a className={styles.openButton} href="/today">Open Studio <Arrow /></a>
+        <a className={styles.openButton} href="/signals">Capture a Signal <Arrow /></a>
       </header>
 
       <main id="main-content">
@@ -110,7 +110,7 @@ export default function LandingPage() {
             <h1>You do the work.<br /><em>SignalFlow finds what’s worth saying.</em></h1>
             <p>SignalFlow sits between your work and the internet. It captures what happened, finds the story, shapes platform-ready content, and brings you the exact revision to judge before anything becomes public.</p>
             <div className={styles.heroActions}>
-              <a href="/signals">Enter the Studio <Arrow /></a>
+              <a href="/signals">Capture your first Signal <Arrow /></a>
               <a href="#why">See what makes it different</a>
             </div>
             <div className={styles.heroProof}>
@@ -183,7 +183,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer><BrandMark tone="dark" compact /><span>Signal → story → judgment.</span><a href="/today">Open Studio →</a></footer>
+      <footer><BrandMark tone="dark" compact /><span>Signal → story → judgment.</span><a href="/today">Returning? Open Today →</a></footer>
     </div>
   );
 }

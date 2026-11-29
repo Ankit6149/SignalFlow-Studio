@@ -31,8 +31,8 @@ test("the landing route has one component owner and uses the shared BrandMark", 
 test("the landing explains the canonical work to judgment loop instead of a generic post generator", () => {
   assert.match(landing, /You do the work/);
   assert.match(landing, /SignalFlow finds what’s worth saying/);
-  assert.match(landing, /Content should be a consequence of the work/);
-  assert.match(landing, /NOT A POST GENERATOR/);
+  assert.match(landing, /Content should come from the work/);
+  assert.match(landing, /More than a post generator/);
   assert.match(landing, /Automation everywhere except the judgment/);
   for (const stage of ["Capture", "Shape", "Create", "Review", "Publish"]) {
     assert.ok(landing.includes(`\"${stage}\"`), `missing canonical flow stage: ${stage}`);
@@ -50,9 +50,9 @@ test("landing entry points lead to the canonical SignalFlow workspaces", () => {
 });
 
 test("landing product theatre preserves source evidence voice and exact-review truth", () => {
-  assert.match(landing, /REAL WORK/);
-  assert.match(landing, /STORY OPPORTUNITY/);
-  assert.match(landing, /YOUR JUDGMENT/);
+  assert.match(landing, /Real work/);
+  assert.match(landing, /Story opportunity/);
+  assert.match(landing, /Your judgment/);
   assert.match(landing, /source evidence/);
   assert.match(landing, /voice applied/);
   assert.match(landing, /Changes require approval again/);

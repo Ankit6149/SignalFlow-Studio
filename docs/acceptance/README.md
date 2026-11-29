@@ -20,6 +20,13 @@ For current merged/deployed/accepted truth, read [../CURRENT_EXECUTION_STATE.md]
 | [PROJECT_CONTEXT_CORE_PROGRESS.md](./PROJECT_CONTEXT_CORE_PROGRESS.md) | Historical progress artifact | Proves a bounded ProjectContext implementation slice for #222/#167; not final owner acceptance. |
 | [PROJECT_CONTEXT_CORE_TEST_PLAN.md](./PROJECT_CONTEXT_CORE_TEST_PLAN.md) | Historical verification plan | Records the gates used for that ProjectContext slice; it is not the current repository test checklist. |
 
+## Operator and launch companions
+
+| Document | Role |
+| --- | --- |
+| [../GP2_ACCEPTANCE_RUNBOOK.md](../GP2_ACCEPTANCE_RUNBOOK.md) | Step-by-step operator sequence for the live GP2 Gate-C run. It collects no evidence itself; fill [GOLDEN_PATH_2_OWNER_ACCEPTANCE.md](./GOLDEN_PATH_2_OWNER_ACCEPTANCE.md) sections A–H with safe IDs, counts, and error codes only. |
+| [../LAUNCH_KIT.md](../LAUNCH_KIT.md) | GP1-only demo script and manual channel drafts with a pre-publish claim-check. It proves nothing about GP2 and must never be cited as acceptance evidence. |
+
 ## Evidence rules
 
 - Never infer a broader capability from a narrower acceptance artifact.

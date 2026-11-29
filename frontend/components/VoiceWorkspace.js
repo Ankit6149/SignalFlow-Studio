@@ -213,11 +213,11 @@ export default function VoiceWorkspace() {
   }
 
   return (
-    <WorkspaceShell activeItem="voice" statusLabel="Explicit identity + explainable learning · browser-local" statusTone="ready">
+    <WorkspaceShell activeItem="voice" statusLabel="Your voice, saved in this browser" statusTone="ready">
       <main className={styles.page} id="workspace-content">
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>VOICE · EXPLICIT IDENTITY</p>
+            <p className={styles.eyebrow}>Voice</p>
             <h1>Teach SignalFlow what should remain recognizably you.</h1>
             <p>This is not a tone preset. These are explicit, versioned instructions about identity, perception, voice and boundaries. Learned preferences sit below them and remain visible and controllable.</p>
           </div>
@@ -387,7 +387,7 @@ export default function VoiceWorkspace() {
           </form>
 
           <aside className={styles.inspector}>
-            <div className={styles.inspectorHead}><span>GENERATION CONTEXT</span><strong>See what a future draft will inherit.</strong><p>A snapshot freezes exact explicit profile versions. Learned preferences are resolved separately at generation time and their safe IDs/timestamps are recorded on the exact draft revision.</p></div>
+            <div className={styles.inspectorHead}><span>Generation context</span><strong>See what a future draft will inherit.</strong><p>A snapshot freezes exact explicit profile versions. Learned preferences are resolved separately at generation time and their safe IDs/timestamps are recorded on the exact draft revision.</p></div>
             <div className={styles.snapshotControls}>
               <label><span>Preview for</span><select value={snapshotPlatform} onChange={(event) => setSnapshotPlatform(event.target.value)}><option value="linkedin">LinkedIn</option><option value="x">X</option></select></label>
               <button type="button" onClick={previewSnapshot} disabled={busy}>Resolve snapshot</button>

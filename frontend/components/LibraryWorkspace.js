@@ -55,11 +55,6 @@ export default function LibraryWorkspace({
         </button>
       </header>
 
-      <PortableTransferPanel
-        campaigns={campaigns}
-        onLibraryChanged={onLibraryChanged}
-      />
-
       {campaigns.length === 0 ? (
         <div className="empty-library">
           <span>◇</span>
@@ -96,6 +91,11 @@ export default function LibraryWorkspace({
           ))}
         </div>
       )}
+
+      <PortableTransferPanel
+        campaigns={campaigns}
+        onLibraryChanged={onLibraryChanged}
+      />
     </main>
   );
 }

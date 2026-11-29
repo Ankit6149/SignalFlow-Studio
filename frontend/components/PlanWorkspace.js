@@ -125,11 +125,11 @@ export default function PlanWorkspace() {
   }
 
   return (
-    <WorkspaceShell activeItem="plan" statusLabel="Editorial planning · Personal Alpha" statusTone="ready">
+    <WorkspaceShell activeItem="plan" statusLabel="Editorial planning, Personal Alpha" statusTone="ready">
       <main className={styles.page} id="workspace-content">
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>PLAN · EDITORIAL JUDGMENT</p>
+            <p className={styles.eyebrow}>Plan</p>
             <h1>Choose the story before SignalFlow writes the post.</h1>
             <p>Connected work and direct ideas meet here as persisted opportunities. Start with SignalFlow&apos;s exact recommendation, choose another direction, write your own, defer it, or decide it should not become content.</p>
             {hostedState.status === "error" && <p className={judgmentStyles.hostedState}>Connected-source opportunities could not be loaded. Direct-create planning is still available.</p>}
@@ -141,7 +141,7 @@ export default function PlanWorkspace() {
 
         {!opportunities.length ? (
           <section className={styles.empty}>
-            <span>NO OPPORTUNITIES YET</span>
+            <span>No opportunities yet</span>
             <h2>SignalFlow is waiting for something worth your judgment.</h2>
             <p>Connected GitHub work can arrive here automatically once the hosted source path is configured. You can also capture a thought, lesson, update, decision, or topic directly.</p>
             <Link href="/signals">Capture a signal</Link>
@@ -149,7 +149,7 @@ export default function PlanWorkspace() {
         ) : (
           <div className={styles.layout}>
             <aside className={styles.inbox} aria-label="Opportunity inbox">
-              <div className={styles.inboxTitle}><span>OPPORTUNITIES</span><small>{opportunities.length} active</small></div>
+              <div className={styles.inboxTitle}><span>Opportunities</span><small>{opportunities.length} active</small></div>
               <div className={styles.inboxList}>
                 {opportunities.map((entry) => {
                   const item = entry.opportunity;
@@ -185,7 +185,7 @@ export default function PlanWorkspace() {
                     <div>
                       <h2>{active.title}</h2>
                       <p className={styles.summary}>{active.summary}</p>
-                      <div className={styles.whyNow}><span>WHY NOW</span><p>{active.whyNow}</p></div>
+                      <div className={styles.whyNow}><span>Why now</span><p>{active.whyNow}</p></div>
                     </div>
                     <div className={styles.scorePanel}>
                       <strong>{formatScore(active.score)}</strong>

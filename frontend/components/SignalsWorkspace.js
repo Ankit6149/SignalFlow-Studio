@@ -36,6 +36,13 @@ const PRIVACY_OPTIONS = [
   ["public", "Public-safe context"],
 ];
 
+const PREPARE_STAGE_LABELS = {
+  evaluating: "Evaluating…",
+  planning: "Planning…",
+  writing: "Writing drafts…",
+  checking: "Checking drafts…",
+};
+
 const STATUS_LABELS = {
   new: "New",
   interpreted: "Interpreted",
@@ -189,6 +196,7 @@ export default function SignalsWorkspace() {
   const [busy, setBusy] = useState(false);
   const [ideaBusyId, setIdeaBusyId] = useState("");
   const [prepareBusyId, setPrepareBusyId] = useState("");
+  const [prepareStage, setPrepareStage] = useState("");
   const [message, setMessage] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
@@ -341,12 +349,21 @@ export default function SignalsWorkspace() {
   async function prepareForReview(signalId) {
     setBusy(true);
     setPrepareBusyId(signalId);
+    setPrepareStage("evaluating");
     setMessage({
       type: "info",
       text: "Preparing this Signal for review. SignalFlow will stop in Plan or Voice instead of guessing when confidence, evidence, identity, privacy, or strategy boundaries need your judgment.",
     });
     try {
-      const result = await autopilotApplication.prepareSignal(signalId);
+      const result = await autopilotApplication.prepareSignal(signalId, {
+        onStage: (stageEvent) => {
+          setPrepareStage(stageEvent.stage);
+          setMessage({
+            type: "info",
+            text: `${PREPARE_STAGE_LABELS[stageEvent.stage] || "Preparing…"} SignalFlow will stop in Plan or Voice instead of guessing when confidence, evidence, identity, privacy, or strategy boundaries need your judgment.`,
+          });
+        },
+      });
       await reload();
 
       if (result.status === "ready_for_judgment") {
@@ -386,6 +403,7 @@ export default function SignalsWorkspace() {
       setMessage({ type: "error", text: error?.message || "SignalFlow could not prepare this Signal for review." });
     } finally {
       setPrepareBusyId("");
+      setPrepareStage("");
       setBusy(false);
     }
   }
@@ -448,12 +466,12 @@ export default function SignalsWorkspace() {
       <main className={styles.page} id="workspace-content">
         <section className={styles.hero} aria-labelledby="signals-title">
           <div>
-            <p className={styles.eyebrow}>SIGNALS · OWNER ALPHA</p>
+            <p className={styles.eyebrow}>Signals</p>
             <h1 id="signals-title">Capture the work. Let SignalFlow prepare the decision.</h1>
             <p>A Signal is context worth keeping: a thought, release, lesson, milestone, question, or event. Save it without forcing content. Prepare for review lets SignalFlow do the middle work and return the final judgment to Today; it stops in Plan or Voice when your decision is needed.</p>
           </div>
           <div className={styles.principleCard}>
-            <span>OWNER-FIRST CONTRACT</span>
+            <span>Owner-first contract</span>
             <strong>Your job is judgment.</strong>
             <p>High-confidence work can move to Today. Uncertain work stops in Plan. Privacy and explicit Voice boundaries never get silently downgraded.</p>
           </div>
@@ -475,7 +493,7 @@ export default function SignalsWorkspace() {
         <div className={styles.workspaceGrid}>
           <section className={styles.captureCard} aria-labelledby="capture-signal-title">
             <div className={styles.cardHeading}>
-              <div><span>MANUAL INTAKE</span><h2 id="capture-signal-title">What happened?</h2></div>
+              <div><span>Manual intake</span><h2 id="capture-signal-title">What happened?</h2></div>
               <small>No AI call to save</small>
             </div>
 
@@ -506,7 +524,7 @@ export default function SignalsWorkspace() {
           </section>
 
           <aside className={styles.nextCard} aria-labelledby="next-title">
-            <span className={styles.nextTag}>DECISION FLOW</span>
+            <span className={styles.nextTag}>Decision flow</span>
             <h2 id="next-title">Signals are evidence. Today is judgment.</h2>
             <ol>
               <li><b>Capture</b><span>Save the real thought, event, lesson, or milestone.</span></li>
@@ -520,7 +538,7 @@ export default function SignalsWorkspace() {
         <section className={styles.librarySection} aria-labelledby="saved-signals-title">
           <div className={styles.libraryHeader}>
             <div>
-              <p className={styles.eyebrow}>BROWSER SIGNAL HISTORY</p>
+              <p className={styles.eyebrow}>Saved in this browser</p>
               <h2 id="saved-signals-title">Saved context</h2>
               <small>{visibleSignals.length} of {signals.length} signal{signals.length === 1 ? "" : "s"} shown</small>
             </div>
@@ -613,7 +631,7 @@ export default function SignalsWorkspace() {
                           {signal.boundaryNote && <div className={styles.boundary}><strong>Boundary</strong><span>{signal.boundaryNote}</span></div>}
                         </div>
                         <div className={styles.opportunityRelationship} data-state={currentOpportunity ? currentOpportunity.status : "none"}>
-                          <span>OPPORTUNITY RELATIONSHIP</span>
+                          <span>Opportunity relationship</span>
                           {currentOpportunity ? (
                             <>
                               <div>
@@ -637,7 +655,7 @@ export default function SignalsWorkspace() {
                           <div className={styles.signalActions}>
                             {isActive && (
                               <>
-                                <button type="button" className={styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>{prepareBusyId === signal.signalId ? "Preparing…" : "Prepare for review"}</button>
+                                <button type="button" className={styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>{prepareBusyId === signal.signalId ? (PREPARE_STAGE_LABELS[prepareStage] || "Preparing…") : "Prepare for review"}</button>
                                 <button type="button" className={styles.quietButton} onClick={() => findIdeas(signal.signalId)} disabled={busy} title="Open the opportunity and plan manually">{ideaBusyId === signal.signalId ? "Finding ideas…" : "Find ideas"}</button>
                               </>
                             )}

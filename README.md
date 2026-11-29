@@ -84,6 +84,20 @@ Some underlying records, adapters, and bounded worker/capture foundations for la
 
 Future architecture in `docs/` is a build contract, **not a capability claim**.
 
+### Try the accepted GP1 loop (about 3 minutes)
+
+The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
+
+1. Open **Signals** and capture one honest thought, lesson, or release note from work you actually did.
+2. Click **Prepare for review**. SignalFlow first judges whether the Signal is worth saying at all; "do not post" is a valid outcome.
+3. Choose an offered angle or write "Something else", then read the LinkedIn/X drafts with their evidence and authenticity notes.
+4. In **Today**, approve the exact visible revision (or request a change or reject it). Approval binds that exact revision, never "latest".
+5. Copy the exact approved text and post it yourself. SignalFlow prepares everything up to your judgment; the final post action stays yours.
+
+SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
+
+Golden Path 2 remains in owner acceptance. Owners preparing that live run should follow [docs/GP2_ACCEPTANCE_RUNBOOK.md](docs/GP2_ACCEPTANCE_RUNBOOK.md), which sequences the Gate-C checks and records evidence only in the GP2 acceptance ledger. For a truthful GP1-only demo script and manual channel drafts, see [docs/LAUNCH_KIT.md](docs/LAUNCH_KIT.md).
+
 ## Canonical product model
 
 The old conceptual center—`brief → destinations → generate package`—is now only one compatibility/manual path.
@@ -526,6 +540,8 @@ npm run dev
 ```
 
 Open `http://localhost:3000`.
+
+Then run the 3-minute first-Signal demo under "Try the accepted GP1 loop" above. The running app can also be installed as a PWA from the browser; it opens on Today for review.
 
 Copy `frontend/.env.example` to `frontend/.env.local` and configure the chosen provider. Never commit credentials or prefix server secrets with `NEXT_PUBLIC_`.
 

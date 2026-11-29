@@ -7,20 +7,24 @@
 
 ## World
 
-A calm editorial decision room: warm paper, near-black ink, one restrained
-champagne-gold accent, dark shell chrome. Marketing may be expressive;
-the workspace is quiet, dense only where density serves a decision.
+Signals settle into finished copy. The visual system shows the job:
+small fragments of real work on the left, ordered lines of draft text in
+the middle, one clear human decision at the end. Clean white and neutral
+graphite surfaces, flat hairline borders, and deep gold used only where
+a signal is picked up, selected, or approved. No warm-cream canvas, no
+serif display accents, no glows or gradient decoration, no tracked
+all-caps kickers. Professional and human-made, on landing and in app.
 
 ## Color tokens (canonical: `frontend/app/globals.css`)
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--ink` | `#171714` | Primary text |
-| `--ink-soft` | `#3f3d37` | Secondary text |
-| `--obsidian` | `#11110f` | Dark surfaces, app icon, PWA theme |
-| `--paper` | `#f3efe5` | Page canvas |
-| `--paper-deep` | `#e8e1d3` | Recessed areas |
-| `--white` | `#fffdf8` | Raised surfaces, text on dark |
+| `--ink` | `#16181d` | Primary text |
+| `--ink-soft` | `#3e434b` | Secondary text |
+| `--obsidian` | `#14161a` | Dark surfaces, app icon, PWA theme |
+| `--paper` | `#fafaf9` | Page canvas |
+| `--paper-deep` | `#efefed` | Recessed areas |
+| `--white` | `#ffffff` | Raised surfaces, text on dark |
 | `--champagne` | `#d8bd7c` | The accent (brand bars, primary emphasis) |
 | `--champagne-soft` | `#f0dfb4` | Selection, soft fills |
 | `--sage` | `#aab5a0` | Muted supporting tone |
@@ -37,9 +41,9 @@ use tokens. There is no dark scheme; `colorScheme` is light.
 
 ## Typography
 
-- UI/body: DM Sans (400/500/600/700).
-- Brand wordmark: Manrope (700, tight tracking).
-- Display (landing only): Playfair Display italic accents.
+- One family everywhere: DM Sans (400/500/600/700), including brand
+  wordmark and all display headings. No serif accents, no italic
+  headline phrases. Headings are 600 weight, tight tracking, left-aligned.
 - Body text must hold 4.5:1 contrast; the incumbent 8–11px muted
   metadata at 38–58% ink does not and is being retired pattern by pattern.
 

@@ -17,7 +17,7 @@ test("Signals resolves Opportunity relationships from canonical signalIds", asyn
 
 test("Signal detail exposes the current Opportunity and navigates directly to its Plan", async () => {
   const component = await source("../components/SignalsWorkspace.js");
-  assert.match(component, /OPPORTUNITY RELATIONSHIP/);
+  assert.match(component, /Opportunity relationship/);
   assert.match(component, /currentOpportunity\.recommendation/);
   assert.match(component, /currentOpportunity\.status/);
   assert.match(component, /currentOpportunity\.score/);

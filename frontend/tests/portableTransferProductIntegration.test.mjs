@@ -30,6 +30,8 @@ test("Library renders the browser transfer application as a real product surface
   assert.match(libraryWorkspace, /import PortableTransferPanel from "\.\/PortableTransferPanel"/);
   assert.match(libraryWorkspace, /<PortableTransferPanel/);
   assert.match(libraryWorkspace, /campaigns=\{campaigns\}/);
+  assert.ok(libraryWorkspace.indexOf("empty-library") < libraryWorkspace.indexOf("<PortableTransferPanel"));
+  assert.ok(libraryWorkspace.indexOf("library-grid") < libraryWorkspace.indexOf("<PortableTransferPanel"));
 });
 
 test("portable transfer UI exposes safe backup restore conflicts cancellation resume and rollback", () => {

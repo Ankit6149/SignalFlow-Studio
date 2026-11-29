@@ -118,7 +118,7 @@ function TodayComingUpSection({ items, onCopy }) {
     <section className={styles.comingUpSection} aria-label="coming up">
       <div className={styles.queueHeader}>
         <div>
-          <span>COMING UP</span>
+          <span>Coming up</span>
           <p>Approved drafts, ready to post. Scheduling is not automated yet — copy the exact approved text and post it yourself.</p>
         </div>
         <small>{items.length} piece{items.length === 1 ? "" : "s"}</small>
@@ -127,8 +127,8 @@ function TodayComingUpSection({ items, onCopy }) {
         {items.map((item) => (
           <article className={styles.comingUpCard} key={item.comingUpId}>
             <div className={styles.comingUpMeta}>
-              <span>APPROVED</span>
-              <span>NOT SCHEDULED</span>
+              <span>Approved</span>
+              <span>Not scheduled</span>
               <span>{sourceLabel(item)}</span>
             </div>
             <div className={styles.comingUpCopy}>
@@ -397,11 +397,11 @@ export default function TodayWorkspace() {
     && opportunityCount === 0;
 
   return (
-    <WorkspaceShell activeItem="today" statusLabel="Decision inbox · Personal Alpha" statusTone="ready">
+    <WorkspaceShell activeItem="today" statusLabel="Decision inbox, Personal Alpha" statusTone="ready">
       <main className={styles.page} id="workspace-content">
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>TODAY · YOUR JUDGMENT</p>
+            <p className={styles.eyebrow}>Today</p>
             <h1>Only the decisions that need you.</h1>
             <p>SignalFlow keeps the working context, planning, revisions and checks underneath. This surface asks for the final judgment.</p>
           </div>
@@ -465,7 +465,7 @@ export default function TodayWorkspace() {
                   </div>
 
                   <div className={styles.contextLine}>
-                    <span>WHY THIS NEEDS YOU</span>
+                    <span>Why this needs you</span>
                     <p>{item.why}</p>
                   </div>
 
@@ -548,7 +548,7 @@ export default function TodayWorkspace() {
 
         {showCaptureStarter && (
           <section className={styles.empty}>
-            <span>START HERE</span>
+            <span>Start here</span>
             <h2>Capture your first Signal.</h2>
             <p>Write down one thing that happened in your work. SignalFlow will decide whether it is worth saying, draft it in your voice, and bring the exact text back here for your approval.</p>
             <div><Link href="/signals">Capture a Signal</Link><Link href="/voice">Set your voice</Link></div>
@@ -557,7 +557,7 @@ export default function TodayWorkspace() {
 
         {!inboxLoading && allClear && (
           <section className={styles.empty}>
-            <span>ALL CLEAR</span>
+            <span>All clear</span>
             <h2>Nothing needs your judgment.</h2>
             <p>No ranked opportunity, production exception, or reviewed draft currently needs your decision. You can keep working instead of watching a dashboard.</p>
             <div><Link href="/signals">Capture a signal</Link><Link href="/plan">Open Plan</Link></div>

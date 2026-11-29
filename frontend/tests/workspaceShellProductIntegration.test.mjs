@@ -66,12 +66,12 @@ test("real current surfaces share the canonical shell", () => {
   assert.doesNotMatch(signals, /className=\{styles\.topbar\}/);
 });
 
-test("workspace shell uses the current restrained editorial tokens rather than the discarded light-indigo shell", () => {
+test("workspace shell uses the neutral signal-to-sentence tokens rather than the discarded light-indigo shell", () => {
   const shell = read("components/WorkspaceShell.module.css");
-  assert.match(shell, /--canvas:\s*#f4f1ea/);
-  assert.match(shell, /--paper:\s*#fcfbf8/);
-  assert.match(shell, /--ink:\s*#181714/);
-  assert.match(shell, /--champagne:\s*#c9ad6b/);
+  assert.match(shell, /--canvas:\s*#fafaf9/);
+  assert.match(shell, /--paper:\s*#ffffff/);
+  assert.match(shell, /--ink:\s*#16181d/);
+  assert.match(shell, /--champagne:\s*#9a7b24/);
   assert.match(shell, /font-family:\s*"DM Sans"/);
   assert.doesNotMatch(shell, /#5267d9|#dfe4ec/i);
 });

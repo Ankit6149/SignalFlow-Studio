@@ -27,12 +27,12 @@ function ProductTheatre() {
     <div className={styles.theatre} aria-label="A SignalFlow story moving from real work to exact review">
       <div className={styles.theatreBar}>
         <div><img src="/icon.svg" alt="" aria-hidden="true" /><span>SignalFlow</span><i>Live story flow</i></div>
-        <small>work → signal → story → review</small>
+        <small>work, signal, story, review</small>
       </div>
 
       <div className={styles.theatreBody}>
         <section className={styles.sourceLane}>
-          <div className={styles.laneLabel}><span>01</span><b>REAL WORK</b></div>
+          <div className={styles.laneLabel}><span>01</span><b>Real work</b></div>
           <article className={styles.sourceEvent}>
             <div className={styles.eventTop}><span className={styles.githubDot}>G</span><b>GitHub</b><small>12 min ago</small></div>
             <strong>Privacy boundaries shipped</strong>
@@ -53,9 +53,9 @@ function ProductTheatre() {
         </div>
 
         <section className={styles.storyLane}>
-          <div className={styles.laneLabel}><span>02</span><b>SIGNALFLOW</b></div>
+          <div className={styles.laneLabel}><span>02</span><b>SignalFlow</b></div>
           <article className={styles.opportunityCard}>
-            <div className={styles.opportunityTop}><span>STORY OPPORTUNITY</span><small>92 relevance</small></div>
+            <div className={styles.opportunityTop}><span>Story opportunity</span><small>92 relevance</small></div>
             <h3>Privacy became an architecture decision, not another setting.</h3>
             <p>Turn the implementation into a product principle: privacy should fail closed by design.</p>
             <div className={styles.storySignals}>
@@ -71,7 +71,7 @@ function ProductTheatre() {
         <div className={styles.outputBridge} aria-hidden="true"><span /><b>ready</b></div>
 
         <section className={styles.reviewLane}>
-          <div className={styles.laneLabel}><span>03</span><b>YOUR JUDGMENT</b></div>
+          <div className={styles.laneLabel}><span>03</span><b>Your judgment</b></div>
           <article className={styles.draftCard}>
             <div className={styles.draftTop}>
               <span><PlatformIcon platform="linkedin" size={16} branded /> LinkedIn</span>
@@ -99,18 +99,18 @@ export default function LandingPage() {
       <header className={styles.header}>
         <a className={styles.brand} href="#top"><BrandMark tone="dark" /></a>
         <nav aria-label="Public navigation"><a href="#why">Why SignalFlow</a><a href="#flow">How it works</a><a href="#control">Control</a></nav>
-        <a className={styles.openButton} href="/signals">Capture a Signal <Arrow /></a>
+        <a className={styles.openButton} href="/signals">Capture a Signal</a>
       </header>
 
       <main id="main-content">
         <section className={styles.hero}>
-          <div className={styles.heroGlow} aria-hidden="true"><span /><span /><span /></div>
+
           <div className={styles.heroCopy}>
-            <span className={styles.eyebrow}>CONTENT OPERATING SYSTEM</span>
-            <h1>You do the work.<br /><em>SignalFlow finds what’s worth saying.</em></h1>
+            <span className={styles.eyebrow}>Content operating system</span>
+            <h1>You do the work. SignalFlow finds what’s worth saying.</h1>
             <p>SignalFlow sits between your work and the internet. It captures what happened, finds the story, shapes platform-ready content, and brings you the exact revision to judge before anything becomes public.</p>
             <div className={styles.heroActions}>
-              <a href="/signals">Capture your first Signal <Arrow /></a>
+              <a href="/signals">Capture your first Signal</a>
               <a href="#why">See what makes it different</a>
             </div>
             <div className={styles.heroProof}>
@@ -124,19 +124,19 @@ export default function LandingPage() {
 
         <section className={styles.statementSection} id="why">
           <div className={styles.statementLead}>
-            <span>THE IDEA</span>
-            <h2>Content should be a consequence of the work — <em>not another job beside it.</em></h2>
+            <span>The idea</span>
+            <h2>Content should come from the work, not sit beside it as another job.</h2>
           </div>
           <div className={styles.statementCompare}>
-            <div><small>MOST CONTENT TOOLS START HERE</small><p>“What do you want to post today?”</p></div>
+            <div><small>Most content tools start here</small><p>“What do you want to post today?”</p></div>
             <div className={styles.compareArrow}><Arrow /></div>
-            <div><small>SIGNALFLOW STARTS HERE</small><p>“What happened in your work that is actually worth saying?”</p></div>
+            <div><small>SignalFlow starts here</small><p>“What happened in your work that is actually worth saying?”</p></div>
           </div>
         </section>
 
         <section className={styles.flowSection} id="flow">
           <div className={styles.sectionHeader}>
-            <div><span>ONE OPERATING FLOW</span><h2>From a moment in your work to a public story.</h2></div>
+            <div><span>How it works</span><h2>From a moment in your work to a public story.</h2></div>
             <p>You should not have to move context between a notes app, an AI chat, a design tool, a scheduler and a spreadsheet just to say one useful thing.</p>
           </div>
           <div className={styles.flowRail}>
@@ -152,21 +152,21 @@ export default function LandingPage() {
 
         <section className={styles.systemSection}>
           <div className={styles.systemIntro}>
-            <span>NOT A POST GENERATOR</span>
+            <span>More than a post generator</span>
             <h2>A system that carries context all the way to the decision.</h2>
             <p>SignalFlow is being built around the part content tools usually lose: where the idea came from, why it matters, what evidence supports it, how you speak, and what exact version you approved.</p>
-            <a href="/plan">See the planning workspace <Arrow /></a>
+            <a href="/plan">See the planning workspace</a>
           </div>
           <div className={styles.systemDiagram}>
-            <div className={styles.diagramOrigin}><small>YOUR WORLD</small><b>Work</b><b>Thoughts</b><b>Connected sources</b></div>
-            <div className={styles.diagramCore}><img src="/icon.svg" alt="" /><small>SIGNALFLOW</small><strong>Context becomes narrative.</strong><span>Signal</span><span>Opportunity</span><span>Voice</span><span>Evidence</span></div>
-            <div className={styles.diagramDecision}><small>YOUR DECISION</small><b>Approve</b><b>Change</b><b>Reject</b><b>Stay silent</b></div>
+            <div className={styles.diagramOrigin}><small>Your world</small><b>Work</b><b>Thoughts</b><b>Connected sources</b></div>
+            <div className={styles.diagramCore}><img src="/icon.svg" alt="" /><small>SignalFlow</small><strong>Context becomes narrative.</strong><span>Signal</span><span>Opportunity</span><span>Voice</span><span>Evidence</span></div>
+            <div className={styles.diagramDecision}><small>Your decision</small><b>Approve</b><b>Change</b><b>Reject</b><b>Stay silent</b></div>
           </div>
         </section>
 
         <section className={styles.controlSection} id="control">
           <div className={styles.sectionHeader}>
-            <div><span>HUMAN CONTROL</span><h2>Automation everywhere except the judgment.</h2></div>
+            <div><span>Human control</span><h2>Automation everywhere except the judgment.</h2></div>
             <p>The product is intentionally designed so speed never means silently giving up authorship, privacy, or source truth.</p>
           </div>
           <div className={styles.principleGrid}>
@@ -176,14 +176,14 @@ export default function LandingPage() {
 
         <section className={styles.finalSection}>
           <div>
-            <span>BUILD FIRST. CONTENT FOLLOWS.</span>
-            <h2>Keep doing the work.<br /><em>Let SignalFlow carry the story.</em></h2>
+            <span>Build first. Content follows.</span>
+            <h2>Keep doing the work. Let SignalFlow carry the story.</h2>
           </div>
-          <a href="/signals">Open SignalFlow Studio <Arrow /></a>
+          <a href="/signals">Open SignalFlow Studio</a>
         </section>
       </main>
 
-      <footer><BrandMark tone="dark" compact /><span>Signal → story → judgment.</span><a href="/today">Returning? Open Today →</a></footer>
+      <footer><BrandMark tone="dark" compact /><span>Signal to story to judgment.</span><a href="/today">Returning? Open Today</a></footer>
     </div>
   );
 }

@@ -1,22 +1,39 @@
 /*
  * SignalFlow application workspace
  *
+ * Theme: one sans family. The body-prefixed rules below outrank the
+ * older serif declarations later in this file until they are removed.
+ */
+body .app-shell .studio-flow__index,
+body .app-shell .compose-readiness h3,
+body .app-shell .compose-readiness__metrics strong,
+body .app-shell .review-inspector h3,
+body .app-shell .connection-summary strong,
+body .app-shell .connector-readiness__heading h2 {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-weight: 600;
+}
+body .app-shell .panel-kicker b {
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+/* (original header continued)
+ *
  * This stylesheet is intentionally scoped to .app-shell and loaded after all
  * landing-page layers. It is the only visual source of truth for Studio,
  * Library, Connections, and Settings.
  */
 
 .app-shell {
-  --app-bg: #f5f0e5;
-  --app-surface: #fffdf8;
-  --app-surface-subtle: #f8f3ea;
-  --app-ink: #171714;
-  --app-muted: #6f6b61;
-  --app-faint: #989184;
-  --app-line: #ded5c6;
-  --app-line-strong: #c9bda9;
-  --app-accent: #8b6a28;
-  --app-accent-soft: #eee3c9;
+  --app-bg: #fafaf9;
+  --app-surface: #ffffff;
+  --app-surface-subtle: #f4f5f4;
+  --app-ink: #16181d;
+  --app-muted: #565d66;
+  --app-faint: #7c828a;
+  --app-line: #e2e4e1;
+  --app-line-strong: #c9cdc9;
+  --app-accent: #7a611c;
+  --app-accent-soft: #f0dfb4;
   --app-success: #456650;
   --app-success-soft: #edf4ef;
   --app-warning: #765a27;

@@ -20,11 +20,11 @@ test("landing exposes durable semantic navigation and current workspace entry po
 });
 
 test("landing states the work-to-judgment product thesis and canonical operating flow", () => {
-  assert.match(page, /CONTENT OPERATING SYSTEM/);
+  assert.match(page, /Content operating system/);
   assert.match(page, /You do the work/);
   assert.match(page, /SignalFlow finds what’s worth saying/);
-  assert.match(page, /Content should be a consequence of the work/);
-  assert.match(page, /NOT A POST GENERATOR/);
+  assert.match(page, /Content should come from the work/);
+  assert.match(page, /More than a post generator/);
   for (const stage of ["Capture", "Shape", "Create", "Review", "Publish"]) {
     assert.ok(page.includes(`\"${stage}\"`), `missing canonical stage ${stage}`);
   }
@@ -68,8 +68,8 @@ test("landing keeps the approved editorial structure responsive and motion-safe"
 );
 
 test("landing closes with a direct judgment-oriented SignalFlow entry point", () => {
-  assert.match(page, /BUILD FIRST\. CONTENT FOLLOWS\./);
+  assert.match(page, /Build first\. Content follows\./);
   assert.match(page, /Keep doing the work/);
   assert.match(page, /Open SignalFlow Studio/);
-  assert.match(page, /Signal → story → judgment\./);
+  assert.match(page, /Signal to story to judgment\./);
 });

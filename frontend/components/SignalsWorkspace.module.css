@@ -13,6 +13,13 @@
   font-size: clamp(2.1rem, 4vw, 3.25rem);
   line-height: 1.05;
 }
+.principleCard {
+  background: #fff;
+}
+.principleCard p {
+  margin: 0.45rem 0 0;
+  line-height: 1.55;
+}
 .eyebrow,
 .cardHeading > div > span,
 .nextTag {

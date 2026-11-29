@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserContentSignalApplication } from "../lib/application/browserContentSignalApplication.mjs";
 import { createBrowserContentOpportunityApplication } from "../lib/application/browserContentOpportunityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
@@ -61,6 +61,8 @@ const SOURCE_LABELS = {
   mcp: "MCP",
   other: "Other",
 };
+
+const EXAMPLE_SIGNAL = "I spent an afternoon chasing a bug that turned out to be a stale cache, not the code I had just changed. What finally helped was writing down each cause I had ruled out instead of keeping it all in my head. Next time, I will keep that short ruled-out list from the start so I stop rechecking the same things.";
 
 const DEFAULT_LIBRARY_FILTERS = Object.freeze({
   status: "active",
@@ -200,6 +202,7 @@ export default function SignalsWorkspace() {
   const [message, setMessage] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const thoughtInputRef = useRef(null);
 
   const application = useMemo(() => createBrowserContentSignalApplication({
     getStorage: () => window.localStorage,
@@ -297,6 +300,12 @@ export default function SignalsWorkspace() {
 
   function updateForm(key, value) {
     setForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function useExampleSignal() {
+    if (form.thought.trim()) return;
+    updateForm("thought", EXAMPLE_SIGNAL);
+    thoughtInputRef.current?.focus();
   }
 
   async function submitSignal(event) {
@@ -494,13 +503,28 @@ export default function SignalsWorkspace() {
           <section className={styles.captureCard} aria-labelledby="capture-signal-title">
             <div className={styles.cardHeading}>
               <div><span>Manual intake</span><h2 id="capture-signal-title">What happened?</h2></div>
+              <div className={styles.editActions}>
+                <button type="button" className={styles.quietButton} onClick={useExampleSignal} disabled={busy || form.thought.trim().length > 0} title="Fill the box below with an example you can edit or replace. It is not saved until you choose Save signal.">Use an example</button>
+              </div>
               <small>No AI call to save</small>
             </div>
+
+            {signals.length === 0 && (
+              <section className={styles.principleCard} aria-labelledby="how-signalflow-works-title">
+                <span>First time here?</span>
+                <h3 id="how-signalflow-works-title">How SignalFlow works</h3>
+                <p aria-current="step"><b><u>1. Capture what happened</u></b> — you are here. Write one real thing in the box below.</p>
+                <p><b>2. Prepare for review</b> — SignalFlow drafts it in your <Link href="/voice"><u>Voice</u></Link>. Setting that up is one click, and the defaults are fine to start.</p>
+                <p><b>3. Approve in Today</b> — read the draft in <Link href="/today"><u>Today</u></Link> and approve only if it sounds like you.</p>
+                <p><b>4. Copy and post it</b> — copy the approved words and post them where you like.</p>
+                <p><b>Start now:</b> write yours in the box below, or pick Use an example above to see a good one first.</p>
+              </section>
+            )}
 
             <form onSubmit={submitSignal} className={styles.form}>
               <label className={styles.fullField}>
                 <span>Thought, event, lesson, or topic</span>
-                <textarea value={form.thought} onChange={(event) => updateForm("thought", event.target.value)} placeholder="I changed how private repository context is handled, and the reason behind the boundary is worth explaining…" rows={8} maxLength={12000} />
+                <textarea ref={thoughtInputRef} value={form.thought} onChange={(event) => updateForm("thought", event.target.value)} placeholder="I changed how private repository context is handled, and the reason behind the boundary is worth explaining…" rows={8} maxLength={12000} />
                 <small>The first line becomes the Signal headline. Keep evidence and nuance here; this is not post copy.</small>
               </label>
 

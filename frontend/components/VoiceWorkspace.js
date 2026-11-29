@@ -228,20 +228,21 @@ export default function VoiceWorkspace() {
           </div>
         </header>
 
+        <div className={`${styles.message} ${styles.snapshotControls}`}><span>Set your voice once, then SignalFlow writes like you — the defaults are a fine start, so save now and refine later.</span><button type="submit" form="voice-profile-form" disabled={busy}>{busy ? "Saving…" : "Save voice and continue"}</button></div>
         {returnTo && !justSaved && <div className={styles.message} role="status">You came here because a draft needs your voice first. The defaults below are enough to start — save once, then continue. You can refine everything later.</div>}
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
         {returnTo && justSaved && <div className={styles.message} role="status"><Link href={returnTo}>Continue to {returnTo === "/signals" ? "Signals" : returnTo === "/today" ? "Today" : "Plan"} →</Link></div>}
 
         <div className={styles.layout}>
-          <form className={styles.form} onSubmit={save}>
+          <form id="voice-profile-form" className={styles.form} onSubmit={save}>
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>01 · IDENTITY</span>
+                <span>1. Identity</span>
                 <h2>What do you actually work on and care about?</h2>
                 <p>Enough context to prevent SignalFlow from reducing you to one job title or one project.</p>
               </div>
               <div className={styles.fields}>
-                <label><span>Primary things you work / talk about</span><textarea rows={4} value={form.primaryTopics} onChange={(event) => update("primaryTopics", event.target.value)} placeholder="software systems\nAI products\nhardware / engineering\nscience..." /></label>
+                <label><span>Primary things you work / talk about</span><textarea rows={4} value={form.primaryTopics} onChange={(event) => update("primaryTopics", event.target.value)} placeholder={"software systems\nAI products\nhardware / engineering\nscience..."} /></label>
                 <div className={styles.twoCol}>
                   <label><span>Expertise / credible context</span><textarea rows={3} value={form.expertise} onChange={(event) => update("expertise", event.target.value)} /></label>
                   <label><span>Interests beyond the obvious</span><textarea rows={3} value={form.interests} onChange={(event) => update("interests", event.target.value)} /></label>
@@ -252,7 +253,7 @@ export default function VoiceWorkspace() {
 
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>02 · PERCEPTION</span>
+                <span>2. Perception</span>
                 <h2>How should people understand you over time?</h2>
                 <p>Desired perception is different from sounding impressive in every post.</p>
               </div>
@@ -267,7 +268,7 @@ export default function VoiceWorkspace() {
 
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>03 · VOICE</span>
+                <span>3. Voice</span>
                 <h2>What makes AI-written content stop sounding like you?</h2>
                 <p>Write rules in plain language. Explicit rules always outrank learned preferences.</p>
               </div>
@@ -287,7 +288,7 @@ export default function VoiceWorkspace() {
 
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>04 · BOUNDARIES</span>
+                <span>4. Boundaries</span>
                 <h2>What must SignalFlow never invent, expose or turn into a style?</h2>
                 <p>Explicit boundaries have higher precedence than campaign instructions, platform conventions, or learned preferences.</p>
               </div>
@@ -302,7 +303,7 @@ export default function VoiceWorkspace() {
 
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>05 · PLATFORM EXPRESSION</span>
+                <span>5. Platform expression</span>
                 <h2>Same person. Different native expression.</h2>
                 <p>LinkedIn and X can adapt depth and pacing, but neither may override global boundaries.</p>
               </div>
@@ -316,7 +317,7 @@ export default function VoiceWorkspace() {
 
             <section className={styles.section}>
               <div className={styles.sectionIntro}>
-                <span>06 · LEARNED PREFERENCES</span>
+                <span>6. Learned preferences</span>
                 <h2>What SignalFlow has inferred from your real corrections.</h2>
                 <p>These are explainable hypotheses, not a hidden personality profile. Candidate patterns need evidence; confirmed patterns still remain below explicit Voice and boundaries.</p>
               </div>
@@ -404,7 +405,7 @@ export default function VoiceWorkspace() {
 
             {snapshot ? (
               <div className={styles.snapshot}>
-                <span>SNAPSHOT CREATED</span>
+                <span>Snapshot created</span>
                 <strong>{snapshotPlatform === "x" ? "X" : "LinkedIn"} · {snapshot.identityContextSnapshotId.slice(-12)}</strong>
                 <div className={styles.snapshotRefs}>
                   {Object.entries(snapshot.profileRefs || {}).map(([key, ref]) => <p key={key}><span>{key}</span><b>v{ref.version}</b></p>)}

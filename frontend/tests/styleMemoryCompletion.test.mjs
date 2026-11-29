@@ -270,7 +270,7 @@ test("browser generation/change-request composition and Voice UI keep StyleMemor
   assert.match(changeRequest, /bounded_style_memory/);
   assert.match(changeRequest, /styleMemoryRefs: memoryRefs/);
 
-  assert.match(voice, /LEARNED PREFERENCES/);
+  assert.match(voice, /Learned preferences/);
   assert.match(voice, /Why SignalFlow learned this/);
   assert.match(voice, /supportingFeedbackEventIds/);
   assert.match(voice, /exampleApprovedRevisionIds/);

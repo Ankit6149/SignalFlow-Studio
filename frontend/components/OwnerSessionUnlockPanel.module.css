@@ -1,20 +1,79 @@
 .card {
   max-width: 77rem;
   margin: 0 auto 1rem;
-  padding: 1rem 1.05rem;
+  padding: 0;
   border: 1px solid #e2e4e1;
   border-radius: 0.75rem;
   background: #ffffff;
+  font-family: "DM Sans", system-ui, sans-serif;
+}
+
+.card[data-tone="attention"] {
+  padding: 1rem 1.05rem;
+  border-color: #e3c8bd;
+  background: #fdf6f2;
+}
+
+.details {
+  margin: 0;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.4rem 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summaryText {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.55rem;
+  min-width: 0;
+}
+
+.summary strong {
+  display: inline;
+  font-size: 0.92rem;
+}
+
+.summaryHint {
+  color: #565d66;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.unlockAffordance {
+  flex-shrink: 0;
+  color: #7a611c;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.unlockAffordance::after {
+  content: " ▸";
+}
+
+.details[open] .unlockAffordance::after {
+  content: " ▾";
+}
+
+.body {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(19rem, 0.9fr);
   gap: 1.2rem;
   align-items: center;
-}
-
-.card[data-tone="attention"] {
-  grid-template-columns: 1fr;
-  border-color: #e3c8bd;
-  background: #fdf6f2;
+  padding: 0.9rem 1.05rem 1rem;
+  border-top: 1px solid #e2e4e1;
 }
 
 .copy {
@@ -24,7 +83,7 @@
 .kicker {
   display: block;
   margin-bottom: 0.3rem;
-  color: #7a611c;
+  color: #565d66;
   font-size: 0.72rem;
   font-weight: 600;
 }
@@ -33,7 +92,7 @@
   display: block;
   color: #16181d;
   font-family: "DM Sans", system-ui, sans-serif;
-  font-size: 1.25rem;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.2;
 }
@@ -122,16 +181,22 @@
 }
 
 .card button:focus-visible,
-.card input:focus-visible {
-  outline: 2px solid #9a7b24;
+.card input:focus-visible,
+.summary:focus-visible {
+  outline: 2px solid #16181d;
   outline-offset: 2px;
 }
 
 @media (max-width: 800px) {
   .card {
-    grid-template-columns: 1fr;
     margin-inline: 0;
+  }
+  .card[data-tone="attention"] {
     padding: 0.85rem;
+  }
+  .body {
+    grid-template-columns: 1fr;
+    padding: 0.8rem 0.85rem 0.85rem;
   }
   .form {
     padding: 0.68rem;

@@ -33,6 +33,7 @@ export default function OwnerSessionUnlockPanel({
   const [ownerKey, setOwnerKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -92,9 +93,18 @@ export default function OwnerSessionUnlockPanel({
 
   return (
     <section className={styles.card} aria-labelledby="owner-unlock-title">
+      <details className={styles.details} open={open || state.status === "unlocking" || Boolean(message)} onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary className={styles.summary}>
+          <span className={styles.summaryText}>
+            <strong id="owner-unlock-title">{title}</strong>
+            <span className={styles.summaryHint}>Only for drafts — saving a Signal works now.</span>
+          </span>
+          <span className={styles.unlockAffordance}>Unlock</span>
+        </summary>
+        <div className={styles.body}>
       <div className={styles.copy}>
         <span className={styles.kicker}>Private workspace</span>
-        <strong id="owner-unlock-title">{title}</strong>
+
         <p>{description}</p>
       </div>
       <form className={styles.form} onSubmit={unlock}>
@@ -119,6 +129,8 @@ export default function OwnerSessionUnlockPanel({
         </button>
         <small>The key is exchanged for the secure owner session and is not saved by this panel. Never paste it into chat.</small>
       </form>
+        </div>
+      </details>
     </section>
   );
 }

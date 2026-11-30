@@ -103,7 +103,7 @@ test("Today queue reports loading/count truth and never claims all-clear when co
   assert.match(queue, /onCountChange\(actionable\.length \|\| \(result\.hostedState\.status === "ready" \? 0 : -1\)\)/);
   assert.match(queue, /onCountChange\(-1\)/);
   assert.match(queue, /hostedState\.status !== "ready"/);
-  assert.match(queue, /visible direct-create opportunities and review decisions remain actionable/i);
+  assert.match(queue, /The ideas and drafts below still work/i);
   assert.match(queue, /Checking for work worth your attention/);
 
   const today = read("components/TodayWorkspace.js");

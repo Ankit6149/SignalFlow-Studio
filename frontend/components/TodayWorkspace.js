@@ -42,12 +42,12 @@ function sourceLabel(item) {
 
 function hostedUnavailableText(error) {
   if (error?.status === 401 || error?.code === "owner_session_required") {
-    return "Connected-source review decisions are locked until the owner session is unlocked. Direct-create decisions below remain usable.";
+    return "Work from your connected sources is locked. Unlock above to see it — anything saved in this browser still works below.";
   }
   if (error?.code === "owner_access_unconfigured") {
-    return "Connected-source review decisions are unavailable because this hosted deployment is missing its owner access lock.";
+    return "Connected sources are not set up on this deployment yet. Work saved in this browser still works below.";
   }
-  return "Connected-source review decisions are temporarily unavailable. Direct-create decisions below remain usable, and Today will not claim all clear until the hosted source is readable.";
+  return "Work from your connected sources could not load right now, so this list may be incomplete — Today will not claim all clear until it can check. Work saved in this browser still works below.";
 }
 
 function ReviewState({ item }) {
@@ -384,6 +384,8 @@ export default function TodayWorkspace() {
   const attentionWork = workState.filter((item) => item.priority === "attention");
   const progressWork = workState.filter((item) => item.priority !== "attention");
   const inboxLoading = localDecisionStatus === "loading" || hostedDecisionStatus === "loading" || opportunityCount === null;
+  const hostedLocked = hostedDecisionStatus === "error"
+    && (hostedDecisionError?.status === 401 || hostedDecisionError?.code === "owner_session_required");
   const allClear = !inboxLoading
     && localDecisionStatus === "ready"
     && hostedDecisionStatus === "ready"
@@ -394,7 +396,7 @@ export default function TodayWorkspace() {
     && localDecisionStatus === "ready"
     && decisions.length === 0
     && workState.length === 0
-    && opportunityCount === 0;
+    && (opportunityCount === 0 || (hostedLocked && opportunityCount < 0));
 
   return (
     <WorkspaceShell activeItem="today" statusLabel="Decision inbox, Personal Alpha" statusTone="ready">
@@ -409,7 +411,7 @@ export default function TodayWorkspace() {
         </header>
 
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
-        {hostedDecisionStatus === "error" && (
+        {hostedDecisionStatus === "error" && !hostedLocked && (
           <div className={`${styles.message} ${styles.message_error}`} role="alert">{hostedUnavailableText(hostedDecisionError)}</div>
         )}
 

@@ -44,7 +44,7 @@ export default function ConnectionsWorkspace({
           </p>
           <h1>Every destination has a clear next step.</h1>
           <p>
-            Official connectors publish only after approval. Manual destinations stay useful with a
+            GitHub above feeds work in; these destinations are where approved words go out. Official connectors publish only after approval. Manual destinations stay useful with a
             copy, export, and open-platform path.
           </p>
         </div>

@@ -330,6 +330,11 @@ box passes. If a box cannot pass, fix the copy or do not publish.
       surfaces presented as current.
 - [ ] Verified description and topics match the canonical block
       above (source: `DISCOVERABILITY.md`).
+- [ ] First-person usage claims in the drafts are literally true
+      or deleted: the "(This thread included.)" line stays only if
+      that exact thread was produced through SignalFlow, and
+      "dogfooding this daily" stays only if the maker used it
+      that day. Verbatim templates do not make usage claims true.
 - [ ] Read the final text once as a skeptic: could a reader believe
       SignalFlow will post, schedule, or sync for them today? If
       yes, rewrite until the answer is clearly no.

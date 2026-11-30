@@ -147,6 +147,13 @@ test("P2 temporary-key wording, GitHub fallback recovery, and vanity stat are fi
   assert.doesNotMatch(connections, /<strong>100%<\/strong>/);
 });
 
+test("connections page has one h1 and the injected GitHub panel adds no earlier heading", () => {
+  assert.equal((connections.match(/<h1>/g) || []).length, 1);
+  assert.doesNotMatch(github, /<h[12][ >]/);
+  assert.match(github, /<p className=\{styles\.panelTitle\} id="github-source-title">Connect shipped work to SignalFlow\.<\/p>/);
+  assert.match(connections, /GitHub above feeds work in; these destinations are where approved words go out\./);
+});
+
 test("controller exports a connections error state so Create can label failures honestly", () => {
   assert.match(controller, /const \[connectionsError, setConnectionsError\] = useState\(""\)/);
   assert.match(controller, /setConnectionsError\(error\?\.status === 401 \? "locked" : "failed"\)/);

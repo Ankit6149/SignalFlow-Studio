@@ -125,6 +125,26 @@ test("READMEs state the shipping loop and the no-publishing boundary", () => {
   assert.match(mcpReadme, /No tool publishes or schedules; the owner approves the exact revision and posts manually\./);
 });
 
+test("manifest screenshots exist on disk at their declared sizes", () => {
+  const manifestData = JSON.parse(readFrontend("public/manifest.webmanifest"));
+  assert.ok(Array.isArray(manifestData.screenshots) && manifestData.screenshots.length >= 2, "manifest declares install screenshots");
+  for (const shot of manifestData.screenshots) {
+    const filePath = path.join(frontend, "public", shot.src.replace(/^\//, ""));
+    const bytes = fs.readFileSync(filePath);
+    const dims = `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+    assert.equal(dims, shot.sizes, `${shot.src} declared ${shot.sizes} but is ${dims}`);
+    assert.equal(shot.form_factor, "wide");
+    assert.ok(shot.label, `${shot.src} has a label`);
+  }
+  assert.match(manifestData.description, /approve LinkedIn and X drafts in your voice/i);
+});
+
+test("launch kit claim-check covers its own first-person usage claims", () => {
+  const kit = readRepo("docs/LAUNCH_KIT.md");
+  assert.match(kit, /First-person usage claims in the drafts are literally true\s+or deleted/);
+  assert.match(kit, /only if\s+that exact thread was produced through SignalFlow/);
+});
+
 test("standalone schema.jsonld qualifies GP2 the same way as layout metadata", () => {
   const schemaText = readFrontend("public/schema.jsonld");
   JSON.parse(schemaText);

@@ -340,3 +340,15 @@
   .repositoryOption,
   .revealButton { transition: none; }
 }
+
+/* Panel title is not a heading: the page h1 lives in ConnectionsWorkspace,
+   so heading order stays h1 -> h2 on /connections. Mirrors .heading h2. */
+.panelTitle {
+  margin: 0;
+  max-width: 48rem;
+  color: #171714;
+  font-size: clamp(1.4rem, 2.3vw, 2rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}

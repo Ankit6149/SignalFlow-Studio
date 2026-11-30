@@ -404,7 +404,7 @@ export default function GithubSourceConnectionPanel() {
       <div className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>GitHub source</p>
-          <h2 id="github-source-title">Connect shipped work to SignalFlow.</h2>
+          <p className={styles.panelTitle} id="github-source-title">Connect shipped work to SignalFlow.</p>
           <p>Set this up once. SignalFlow can then notice meaningful repository events, build bounded project understanding, and bring only worthwhile editorial decisions back to you.</p>
         </div>
         <div className={styles.headingActions}>

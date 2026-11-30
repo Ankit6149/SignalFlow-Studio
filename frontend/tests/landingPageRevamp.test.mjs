@@ -68,7 +68,7 @@ test("public discovery metadata matches the content operating system positioning
   assert.match(layout, /approval-first content operating system/i);
   assert.match(layout, /\/opengraph-static\.jpg/);
   assert.equal(fs.existsSync(openGraphStaticPath), true);
-  assert.match(manifestData.description, /approval-first content operating system/i);
+  assert.match(manifestData.description, /approve LinkedIn and X drafts in your voice/i);
   assert.match(serializedSchema, /content operating system/i);
   for (const surface of [layout, manifest, structuredDataText]) assert.doesNotMatch(surface, retiredPositioning);
 });

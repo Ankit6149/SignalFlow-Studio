@@ -64,6 +64,9 @@ test-temp-local/
 # PWA icons are shipped product assets, not generated artifacts
 !frontend/public/icons/*.png
 
+# PWA install screenshots are shipped product assets, not generated artifacts
+!frontend/public/screenshots/*.png
+
 # Allow frontend/lib
 !frontend/lib/
 .venv/

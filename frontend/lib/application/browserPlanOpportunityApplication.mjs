@@ -22,7 +22,10 @@ function visibleOpportunity(opportunity, nowMs, includeRejected = false) {
 
 function errorState(error) {
   const status = Number(error?.status || 0);
-  if ([401, 403, 503].includes(status)) {
+  if ([401, 403].includes(status)) {
+    return Object.freeze({ status: "unavailable", code: "owner_session_required" });
+  }
+  if (status === 503) {
     return Object.freeze({ status: "unavailable", code: String(error?.code || "hosted_opportunity_unavailable") });
   }
   return Object.freeze({ status: "error", code: String(error?.code || "hosted_opportunity_failed") });

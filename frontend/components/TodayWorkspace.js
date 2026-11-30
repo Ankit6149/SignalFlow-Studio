@@ -37,7 +37,7 @@ function originLabel(item) {
 }
 
 function sourceLabel(item) {
-  return item.origin === "hosted" ? "Connected source" : "Direct create";
+  return item.origin === "hosted" ? "Connected source" : "Created here";
 }
 
 function hostedUnavailableText(error) {

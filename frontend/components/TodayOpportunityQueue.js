@@ -13,7 +13,7 @@ function titleCase(value) {
 }
 
 function originLabel(origin) {
-  return origin === "hosted" ? "Connected source" : "Direct create";
+  return origin === "hosted" ? "Connected source" : "Created here";
 }
 
 function destinationLabel(value) {

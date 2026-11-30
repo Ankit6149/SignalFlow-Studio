@@ -21,7 +21,7 @@ function titleCase(value) {
 }
 
 function originLabel(origin) {
-  return origin === "hosted" ? "Connected source" : "Direct create";
+  return origin === "hosted" ? "Connected source" : "Created here";
 }
 
 export default function PlanWorkspace() {
@@ -63,6 +63,7 @@ export default function PlanWorkspace() {
     reload();
   }, [reload]);
 
+  const hostedLocked = hostedState.status === "unavailable" && hostedState.code === "owner_session_required";
   const activeEntry = opportunities.find((entry) => entry.key === activeKey) || null;
   const active = activeEntry?.opportunity || null;
   const selectedAngle = active
@@ -131,8 +132,8 @@ export default function PlanWorkspace() {
           <div>
             <p className={styles.eyebrow}>Plan</p>
             <h1>Choose the story before SignalFlow writes the post.</h1>
-            <p>Connected work and direct ideas meet here as persisted opportunities. Start with SignalFlow&apos;s exact recommendation, choose another direction, write your own, defer it, or decide it should not become content.</p>
-            {hostedState.status === "error" && <p className={judgmentStyles.hostedState}>Connected-source opportunities could not be loaded. Direct-create planning is still available.</p>}
+            <p>Ideas from your connected work and from the Signals you captured wait here. Accept SignalFlow&apos;s suggested angle, choose another, write your own, snooze it, or decide it should never become a post.</p>
+            {hostedState.status !== "ready" && !hostedLocked && <p className={judgmentStyles.hostedState}>Ideas from your connected sources could not load right now, so this list may be incomplete. Anything saved in this browser still works below.</p>}
           </div>
           <Link className={styles.captureLink} href="/signals">+ Capture another signal</Link>
         </header>
@@ -141,9 +142,9 @@ export default function PlanWorkspace() {
 
         {!opportunities.length ? (
           <section className={styles.empty}>
-            <span>No opportunities yet</span>
-            <h2>SignalFlow is waiting for something worth your judgment.</h2>
-            <p>Connected GitHub work can arrive here automatically once the hosted source path is configured. You can also capture a thought, lesson, update, decision, or topic directly.</p>
+            <span>{hostedLocked ? "Locked" : "No opportunities yet"}</span>
+            <h2>{hostedLocked ? "Unlock above to see work from your connected sources." : "SignalFlow is waiting for something worth your judgment."}</h2>
+            <p>{hostedLocked ? "Your connected ideas may already be waiting behind the lock. Anything you capture now is saved in this browser — you can start without unlocking." : "Work from a connected GitHub account can land here on its own. Or capture a thought, lesson, update, decision, or topic yourself."}</p>
             <Link href="/signals">Capture a signal</Link>
           </section>
         ) : (

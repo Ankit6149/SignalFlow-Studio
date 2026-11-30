@@ -13,6 +13,7 @@ const LIBRARY_KEY = "signalflow_recovery_library";
 export default function LibraryPage() {
   const router = useRouter();
   const [campaigns, setCampaigns] = useState([]);
+  const [libraryState, setLibraryState] = useState("loading");
   const [message, setMessage] = useState(null);
   const {
     currentCampaignId,
@@ -29,12 +30,19 @@ export default function LibraryPage() {
   async function refreshLibrary() {
     try {
       setCampaigns(await campaignApplication.listCampaigns());
+      setLibraryState("ready");
     } catch {
+      setLibraryState("error");
       setMessage({
         type: "error",
-        text: "The browser could not read or migrate the local campaign library.",
+        text: "We couldn't read your saved campaigns in this browser.",
       });
     }
+  }
+
+  function reloadLibrary() {
+    setLibraryState("loading");
+    void refreshLibrary();
   }
 
   useEffect(() => {
@@ -54,7 +62,7 @@ export default function LibraryPage() {
     } catch {
       setMessage({
         type: "error",
-        text: "This saved campaign could not be migrated or opened safely.",
+        text: "This saved campaign couldn't be opened. It hasn't been changed.",
       });
     }
   }
@@ -68,13 +76,13 @@ export default function LibraryPage() {
     } catch {
       setMessage({
         type: "error",
-        text: "The browser could not update the local campaign library.",
+        text: "We couldn't update your saved campaigns in this browser.",
       });
     }
   }
 
   return (
-    <WorkspaceShell activeItem="library" statusLabel="Browser-local library" statusTone="ready">
+    <WorkspaceShell activeItem="library" statusLabel={libraryState === "error" ? "Library couldn't load" : libraryState === "loading" ? "Loading library…" : "Browser-local library"} statusTone={libraryState === "error" ? "attention" : "ready"}>
       {message && (
         <div className={`toast toast--${message.type}`} role="status" aria-live="polite">
           <span>{message.text}</span>
@@ -83,8 +91,10 @@ export default function LibraryPage() {
       )}
       <LibraryWorkspace
         campaigns={campaigns}
+        libraryState={libraryState}
         channels={CHANNELS}
         onLibraryChanged={refreshLibrary}
+        onReloadLibrary={reloadLibrary}
         onNewCampaign={startNewCampaign}
         onOpenCampaign={openCampaign}
         onDeleteCampaign={deleteCampaign}

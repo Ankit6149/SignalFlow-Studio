@@ -147,6 +147,7 @@ export default function WorkspaceShell({ activeItem, children, onNavigate, statu
             />
           )}
           {(activeItem === "signals" || activeItem === "plan" || activeItem === "voice") && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow prepare work for you." description="Saving a Signal in this browser works without unlocking. Finding ideas, planning, and writing drafts use your private owner session — unlock here and continue on the same page." />)}
+          {activeItem === "create" && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow write drafts for you." description="You can write your brief now. Writing drafts uses the workspace model, which needs your private owner session — unlock here and continue on the same page. Or add your own temporary API key in step 2." hint="Only for writing drafts — your brief saves here now." />)}
           {activeItem === "connections" && <GithubSourceConnectionPanel />}
           {children}
           {activeItem === "connections" && (<details className={styles.advancedDiagnostics}><summary>Advanced — automation health & event trace</summary><Gp2ReadinessPanel /><Gp2TracePanel /></details>)}

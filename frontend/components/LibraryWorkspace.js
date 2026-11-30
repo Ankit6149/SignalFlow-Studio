@@ -14,7 +14,7 @@ function formatDate(value) {
 }
 
 function channelLabel(channels, id) {
-  return channels.find((channel) => channel.id === id)?.label || id;
+  return channels.find((channel) => channel.id === id)?.label || "";
 }
 
 function ArrowIcon() {
@@ -34,12 +34,15 @@ function ArrowIcon() {
 
 export default function LibraryWorkspace({
   campaigns,
+  libraryState = "ready",
   channels,
   onLibraryChanged,
+  onReloadLibrary,
   onNewCampaign,
   onOpenCampaign,
   onDeleteCampaign,
 }) {
+  const reloadLibrary = onReloadLibrary || onLibraryChanged;
   return (
     <main className="secondary-page" id="workspace-content">
       <header className="secondary-heading">
@@ -55,11 +58,34 @@ export default function LibraryWorkspace({
         </button>
       </header>
 
-      {campaigns.length === 0 ? (
+      {libraryState === "loading" ? (
+        <div className="empty-library" role="status" aria-live="polite">
+          <span>◇</span>
+          <h2>Loading your saved campaigns…</h2>
+        </div>
+      ) : libraryState === "error" ? (
+        <div className="empty-library" role="alert">
+          <span>◇</span>
+          <h2>Library couldn't load.</h2>
+          <p>
+            We couldn't read your saved campaigns in this browser. They may still be there — reload
+            the page, or restore a backup below.
+          </p>
+          <button className="button button--dark" onClick={reloadLibrary}>
+            Reload
+          </button>
+        </div>
+      ) : campaigns.length === 0 ? (
         <div className="empty-library">
           <span>◇</span>
-          <h2>No saved campaigns yet.</h2>
-          <p>Generate a campaign, review it, then save it locally.</p>
+          <h2>Nothing saved yet.</h2>
+          <p>
+            Campaigns you save in Create (step 3, 'Save locally') will show up here. Saving works
+            without unlocking — everything stays in this browser.
+          </p>
+          <button className="button button--dark" onClick={onNewCampaign}>
+            Create your first campaign <ArrowIcon />
+          </button>
         </div>
       ) : (
         <div className="library-grid">
@@ -71,14 +97,16 @@ export default function LibraryWorkspace({
               </div>
               <h2>{item.title}</h2>
               <div className="library-card__channels">
-                {(item.channels || []).map((id) => (
-                  <span key={id} title={channelLabel(channels, id)}>
-                    <PlatformIcon platform={id} size={14} />
-                  </span>
-                ))}
+                {(item.channels || [])
+                  .filter((id) => channelLabel(channels, id))
+                  .map((id) => (
+                    <span key={id} title={channelLabel(channels, id)}>
+                      <PlatformIcon platform={id} size={14} />
+                    </span>
+                  ))}
               </div>
               <p>
-                {item.preview?.slice(0, 170) || "Saved campaign package"}
+                {item.preview?.slice(0, 170) || "No preview text saved."}
                 {item.preview?.length > 170 ? "…" : ""}
               </p>
               <footer>

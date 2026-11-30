@@ -1,7 +1,11 @@
 /* SignalFlow service worker.
    Installability + offline shell only. API, owner-session, and model
    traffic is never cached: /api/* always goes to the network. */
-const CACHE = "signalflow-v1";
+// Bump CACHE_VERSION whenever any precached file's content changes;
+// otherwise activate never evicts the stale precache.
+const CACHE_VERSION = "signalflow-v2";
+const PRECACHE_CACHE = `${CACHE_VERSION}-precache`;
+const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const PRECACHE = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -14,14 +18,20 @@ const PRECACHE = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches.open(PRECACHE_CACHE)
+      .then((cache) => Promise.allSettled(PRECACHE.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting()),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) => key.startsWith("signalflow-") && key !== PRECACHE_CACHE && key !== RUNTIME_CACHE)
+          .map((key) => caches.delete(key)),
+      ))
       .then(() => self.clients.claim()),
   );
 });
@@ -40,9 +50,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (PRECACHE.includes(url.pathname)) {
+    event.respondWith(
+      caches.open(PRECACHE_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      }),
+    );
+    return;
+  }
+
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      caches.open(CACHE).then(async (cache) => {
+      caches.open(RUNTIME_CACHE).then(async (cache) => {
         const cached = await cache.match(request);
         const network = fetch(request)
           .then((response) => {

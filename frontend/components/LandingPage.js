@@ -1,50 +1,113 @@
 "use client";
 
+import { useState } from "react";
 import BrandMark from "./BrandMark";
 import PlatformIcon from "./PlatformIcon";
 import styles from "./LandingPage.module.css";
 
 const FLOW = [
-  ["Capture", "Manual thoughts and connected work become Signals with their source context intact."],
-  ["Shape", "SignalFlow decides whether anything is worth saying, then surfaces the strongest story direction."],
-  ["Create", "The chosen story becomes destination-aware content grounded in evidence and your voice."],
-  ["Review", "You see the exact revision, its evidence and its fit. Approve it, change it, or reject it."],
-  ["Publish", "Only approved work is eligible to move outward. Silence remains a valid outcome."],
+  ["Capture", "Write down a thought, lesson, or milestone. That note is a Signal, saved with what happened."],
+  ["Shape", "SignalFlow checks whether the Signal is worth saying out loud, and suggests a direction."],
+  ["Create", "The Signal becomes a LinkedIn draft and an X draft written in your Voice."],
+  ["Review", "You see the exact words before anything is copyable. Approve them, ask for a change, or reject them. Silence remains a valid outcome."],
+  ["Copy", "Approval unlocks the exact text. Copy it and post it yourself — SignalFlow never posts for you."],
 ];
 
 const PRINCIPLES = [
-  ["Starts from work", "No blank-page ritual. The system begins with what actually happened."],
-  ["Surfaces judgment", "Automation handles the path between events. You decide what deserves to become public."],
-  ["Protects the boundary", "Evidence, voice, privacy and exact-revision approval stay attached to the decision."],
+  ["Starts from what happened", "No blank-page ritual. SignalFlow begins with a real thought, lesson, or milestone from your work."],
+  ["Drafts in your Voice", "SignalFlow drafts LinkedIn and X posts the way you write, not in a generic content voice."],
+  ["Nothing copyable until you approve the exact words", "You read the exact words first. Only your approval unlocks the copy button — and you post it yourself."],
 ];
+
+const EXAMPLE_DRAFTS = {
+  linkedin: [
+    "Privacy did not become another setting. It became an architectural boundary.",
+    "That changed how the system is allowed to fail — protected context now fails closed instead of silently falling back.",
+  ],
+  x: [
+    "Privacy didn't become another setting. It became an architecture decision.",
+    "Protected context now fails closed instead of silently falling back. That is the whole point.",
+  ],
+};
 
 function Arrow() {
   return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10h12M11 5.5 15.5 10 11 14.5" /></svg>;
 }
 
 function ProductTheatre() {
+  const [platform, setPlatform] = useState("linkedin");
+  const [approved, setApproved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const draftParagraphs = EXAMPLE_DRAFTS[platform];
+
+  const choosePlatform = (next) => {
+    setPlatform(next);
+    setApproved(false);
+    setCopied(false);
+    setCopyFailed(false);
+  };
+
+  const handleApprove = () => {
+    setApproved(true);
+    setCopied(false);
+    setCopyFailed(false);
+  };
+
+  const handleStartOver = () => {
+    setApproved(false);
+    setCopied(false);
+    setCopyFailed(false);
+  };
+
+  const handleCopy = async () => {
+    const text = draftParagraphs.join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setCopyFailed(false);
+    } catch {
+      try {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(area);
+        setCopied(Boolean(ok));
+        setCopyFailed(!ok);
+      } catch {
+        setCopied(false);
+        setCopyFailed(true);
+      }
+    }
+  };
   return (
-    <div className={styles.theatre} aria-label="A SignalFlow story moving from real work to exact review">
+    <div className={styles.theatre} aria-label="Worked example: a Signal becomes LinkedIn and X drafts you approve before copying">
       <div className={styles.theatreBar}>
-        <div><img src="/icon.svg" alt="" aria-hidden="true" /><span>SignalFlow</span><i>Live story flow</i></div>
-        <small>work, signal, story, review</small>
+        <div><img src="/icon.svg" alt="" aria-hidden="true" /><span>SignalFlow</span><i>Worked example — try the approval step</i></div>
+        <small>Signal, drafts, approval, copy</small>
       </div>
 
       <div className={styles.theatreBody}>
         <section className={styles.sourceLane}>
           <div className={styles.laneLabel}><span>01</span><b>Real work</b></div>
+          <article className={`${styles.manualEvent} ${styles.sourceEvent}`}>
+            <div className={styles.eventTop}><span className={styles.noteDot}>✦</span><b>Thought</b><small>just now</small></div>
+            <strong>&ldquo;This was bigger than a settings change.&rdquo;</strong>
+            <p>A quick observation becomes a Signal, not another task to manage.</p>
+            <div className={styles.eventMeta}><span>written by you</span><span>saved as a Signal</span></div>
+          </article>
           <article className={styles.sourceEvent}>
-            <div className={styles.eventTop}><span className={styles.githubDot}>G</span><b>GitHub</b><small>12 min ago</small></div>
+            <div className={styles.eventTop}><span className={styles.githubDot}>G</span><b>GitHub</b><small>example event</small></div>
             <strong>Privacy boundaries shipped</strong>
             <p>Architecture changed so protected context can never silently downgrade.</p>
             <div className={styles.eventMeta}><span>release</span><span>evidence linked</span></div>
+            <span className={styles.githubBadge}>GitHub capture — in testing, not needed for your first Signal</span>
           </article>
-          <article className={`${styles.sourceEvent} ${styles.manualEvent}`}>
-            <div className={styles.eventTop}><span className={styles.noteDot}>✦</span><b>Thought</b><small>just now</small></div>
-            <strong>“This was bigger than a settings change.”</strong>
-            <p>A quick observation becomes context, not another task to manage.</p>
-          </article>
-          <span className={styles.laneCaption}>Connected events + things you notice</span>
+          <span className={styles.laneCaption}>Start with a note you write yourself</span>
         </section>
 
         <div className={styles.signalBridge} aria-hidden="true">
@@ -55,17 +118,17 @@ function ProductTheatre() {
         <section className={styles.storyLane}>
           <div className={styles.laneLabel}><span>02</span><b>SignalFlow</b></div>
           <article className={styles.opportunityCard}>
-            <div className={styles.opportunityTop}><span>Story opportunity</span><small>92 relevance</small></div>
+            <div className={styles.opportunityTop}><span>Story opportunity</span></div>
             <h3>Privacy became an architecture decision, not another setting.</h3>
             <p>Turn the implementation into a product principle: privacy should fail closed by design.</p>
             <div className={styles.storySignals}>
-              <span><i>✓</i> source evidence</span>
-              <span><i>✓</i> voice applied</span>
-              <span><i>✓</i> not previously said</span>
+              <span>Written from the Signal on the left · In your Voice</span>
+              
+              
             </div>
           </article>
           <div className={styles.angleStrip}><span>Selected direction</span><b>Explain the decision, not the feature.</b></div>
-          <span className={styles.laneCaption}>The system does the synthesis between work and judgment</span>
+          <span className={styles.laneCaption}>SignalFlow drafts from the Signal on the left</span>
         </section>
 
         <div className={styles.outputBridge} aria-hidden="true"><span /><b>ready</b></div>
@@ -74,19 +137,24 @@ function ProductTheatre() {
           <div className={styles.laneLabel}><span>03</span><b>Your judgment</b></div>
           <article className={styles.draftCard}>
             <div className={styles.draftTop}>
-              <span><PlatformIcon platform="linkedin" size={16} branded /> LinkedIn</span>
-              <small>Draft 03</small>
+              <div className={styles.platformToggle} role="group" aria-label="Choose draft platform">
+                <button type="button" aria-pressed={platform === "linkedin"} onClick={() => choosePlatform("linkedin")}><PlatformIcon platform="linkedin" size={16} branded /> LinkedIn</button>
+                <button type="button" aria-pressed={platform === "x"} onClick={() => choosePlatform("x")}><PlatformIcon platform="x" size={16} branded /> X</button>
+              </div>
+              <small>Example draft</small>
             </div>
-            <p>Privacy did not become another setting. It became an architectural boundary.</p>
-            <p>That changed how the system is allowed to fail — protected context now fails closed instead of silently falling back.</p>
-            <div className={styles.reviewChecks}><span>Evidence ✓</span><span>Voice ✓</span></div>
+            {draftParagraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            
+            
           </article>
           <div className={styles.reviewAction}>
-            <div><span>Exact revision</span><small>Changes require approval again</small></div>
-            <button type="button" disabled aria-hidden="true" tabIndex={-1}>Request change</button>
-            <button type="button" disabled aria-hidden="true" tabIndex={-1}>Approve</button>
+            <div><span>{approved ? "Approved exactly as shown" : "Exact words"}</span><small>{approved ? "Copy is unlocked for this draft" : "Changes require approval again"}</small></div>
+            <button type="button" onClick={handleStartOver}>Start over</button>
+            <button type="button" onClick={handleApprove} disabled={approved}>{approved ? "Approved" : "Approve"}</button>
+            <button type="button" onClick={handleCopy} disabled={!approved}>{approved ? (copied ? "Copied" : "Copy approved text") : "Copy unlocks after approval"}</button>
           </div>
-          <span className={styles.laneCaption}>You decide. SignalFlow carries everything else.</span>
+          {copyFailed ? <span className={styles.copyHint}>Copy did not work here — select the draft text above and copy it manually.</span> : null}
+          <span className={styles.laneCaption}>You decide. Nothing posts itself.</span>
         </section>
       </div>
     </div>
@@ -99,27 +167,29 @@ export default function LandingPage() {
       <header className={styles.header}>
         <a className={styles.brand} href="#top"><BrandMark tone="dark" /></a>
         <nav aria-label="Public navigation"><a href="#why">Why SignalFlow</a><a href="#flow">How it works</a><a href="#control">Control</a></nav>
-        <a className={styles.openButton} href="/signals">Capture a Signal</a>
+        <a className={styles.openButton} href="/signals">Capture your first Signal</a>
       </header>
 
       <main id="main-content">
         <section className={styles.hero}>
 
           <div className={styles.heroCopy}>
-            <span className={styles.eyebrow}>Content operating system</span>
-            <h1>You do the work. SignalFlow finds what’s worth saying.</h1>
-            <p>SignalFlow sits between your work and the internet. It captures what happened, finds the story, shapes platform-ready content, and brings you the exact revision to judge before anything becomes public.</p>
+            <span className={styles.eyebrow}>For builders who ship more than they post</span>
+            <h1>Turn one thing you learned this week into a LinkedIn and X post you'd actually sign.</h1>
+            <p>Write a thought, lesson, or milestone — that's a Signal. SignalFlow drafts both posts in your voice and shows you the exact words. Nothing is copyable until you approve it, and nothing auto-posts: you copy the approved text and post it yourself.</p>
             <div className={styles.heroActions}>
               <a href="/signals">Capture your first Signal</a>
               <a href="#why">See what makes it different</a>
             </div>
+            <p className={styles.heroMicrocopy}>Saves in this browser. Drafts need your private owner key. No account, no auto-posting.</p>
             <div className={styles.heroProof}>
-              <span>Manual + GitHub signals</span>
-              <span>LinkedIn + X narratives</span>
-              <span>Evidence-bound review</span>
+              <span>1 Signal → LinkedIn + X drafts</span>
+              <span>Approve the exact words first</span>
+              <span>You copy and post it yourself</span>
             </div>
           </div>
           <ProductTheatre />
+          <p className={styles.exampleCaption}>Example only. In Studio, SignalFlow writes this from your Signal and your Voice. <a href="/signals">Try it with your own thought →</a></p>
         </section>
 
         <section className={styles.statementSection} id="why">
@@ -136,8 +206,8 @@ export default function LandingPage() {
 
         <section className={styles.flowSection} id="flow">
           <div className={styles.sectionHeader}>
-            <div><span>How it works</span><h2>From a moment in your work to a public story.</h2></div>
-            <p>You should not have to move context between a notes app, an AI chat, a design tool, a scheduler and a spreadsheet just to say one useful thing.</p>
+            <div><span>How it works</span><h2>From a moment in your work to words you'd sign.</h2></div>
+            <p>You should not have to move context between a notes app, an AI chat and two post composers just to say one useful thing.</p>
           </div>
           <div className={styles.flowRail}>
             {FLOW.map(([title, body], index) => (
@@ -150,24 +220,12 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className={styles.systemSection}>
-          <div className={styles.systemIntro}>
-            <span>More than a post generator</span>
-            <h2>A system that carries context all the way to the decision.</h2>
-            <p>SignalFlow is being built around the part content tools usually lose: where the idea came from, why it matters, what evidence supports it, how you speak, and what exact version you approved.</p>
-            <a href="/plan">See the planning workspace</a>
-          </div>
-          <div className={styles.systemDiagram}>
-            <div className={styles.diagramOrigin}><small>Your world</small><b>Work</b><b>Thoughts</b><b>Connected sources</b></div>
-            <div className={styles.diagramCore}><img src="/icon.svg" alt="" /><small>SignalFlow</small><strong>Context becomes narrative.</strong><span>Signal</span><span>Opportunity</span><span>Voice</span><span>Evidence</span></div>
-            <div className={styles.diagramDecision}><small>Your decision</small><b>Approve</b><b>Change</b><b>Reject</b><b>Stay silent</b></div>
-          </div>
-        </section>
+        
 
         <section className={styles.controlSection} id="control">
           <div className={styles.sectionHeader}>
-            <div><span>Human control</span><h2>Automation everywhere except the judgment.</h2></div>
-            <p>The product is intentionally designed so speed never means silently giving up authorship, privacy, or source truth.</p>
+            <div><span>Human control</span><h2>SignalFlow does the middle work. You make the call.</h2></div>
+            <p>SignalFlow drafts and prepares. Nothing is copyable until you approve the exact words, and posting stays in your hands.</p>
           </div>
           <div className={styles.principleGrid}>
             {PRINCIPLES.map(([title, body], index) => <article key={title}><span>{String(index + 1).padStart(2, "0")}</span><h3>{title}</h3><p>{body}</p></article>)}
@@ -176,10 +234,10 @@ export default function LandingPage() {
 
         <section className={styles.finalSection}>
           <div>
-            <span>Build first. Content follows.</span>
-            <h2>Keep doing the work. Let SignalFlow carry the story.</h2>
+            <span>Start with one Signal</span>
+            <h2>Write what happened. Approve what you'd sign.</h2>
           </div>
-          <a href="/signals">Open SignalFlow Studio</a>
+          <a href="/signals">Capture your first Signal</a>
         </section>
       </main>
 

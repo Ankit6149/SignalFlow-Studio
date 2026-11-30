@@ -82,11 +82,11 @@ export default function DestinationsStage({
         })}
       </div>
 
-      <aside className="model-route-panel" aria-label="Model generation route">
+      <aside className="model-route-panel" aria-label="Which AI writes the drafts">
         <header className="model-route-panel__header">
           <div>
-            <div className="model-route-panel__eyebrow">Generation engine</div>
-            <h3>Model route</h3>
+            <div className="model-route-panel__eyebrow">AI model</div>
+            <h3>Which AI writes the drafts</h3>
           </div>
           <span className={`model-route-status ${providerReadiness.ready ? "is-ready" : ""}`}>
             {providerStatusLoading ? "Checking" : providerReadiness.ready ? "Ready" : "Setup needed"}
@@ -95,7 +95,7 @@ export default function DestinationsStage({
 
         <div className="model-route-current" aria-live="polite">
           <div>
-            <span>Current route</span>
+            <span>Current model</span>
             <strong>{provider.label}</strong>
           </div>
           <small>{providerReadiness.ready ? "Ready for this campaign" : providerReadiness.reason}</small>
@@ -116,11 +116,11 @@ export default function DestinationsStage({
                 type="password"
                 value={form.apiKey}
                 onChange={(event) => onUpdateForm("apiKey", event.target.value)}
-                placeholder={`Required for ${provider.label} on this deployment`}
+                placeholder={`Required for ${provider.label} here`}
                 autoComplete="off"
               />
               <small>
-                No server credential is available for this route. The key is used only for connection testing and generation in this browser session.
+                This workspace's model isn't available to you right now. Unlock above, or paste your own API key — it's used once and not saved.
               </small>
             </label>
           )}
@@ -215,17 +215,17 @@ export default function DestinationsStage({
       {active && strategyReview && (
         <section className="strategy-review-panel" role="alert" aria-labelledby="strategy-review-title">
           <div>
-            <span>Strategy quality gate</span>
+            <span>Draft plan</span>
             <h3 id="strategy-review-title">
-              {strategyReview.status === "failed" ? "Strategy failed validation." : "Strategy needs review."}
+              The plan for these drafts didn't check out.
             </h3>
-            <p>No destination drafts were generated from this strategy. Fix the source/model inputs or deliberately rebuild it.</p>
+            <p>No drafts were written from this plan. Check what you gave us to write from, or try building the plan again.</p>
           </div>
           <ul>
             {(strategyReview.issues || []).map((item, index) => (
               <li key={item.code || index}>
-                <code>{item.code || "strategy.review"}</code>
-                <span>{item.message || String(item)}</span>
+
+                <span>{item.message || (typeof item === "string" ? item : "Something in the plan needs checking.")}</span>
               </li>
             ))}
           </ul>
@@ -253,12 +253,12 @@ export default function DestinationsStage({
                 <span>Campaign readiness</span>
                 <h3>
                   {!sourceAndChannelsReady
-                    ? "Choose valid source evidence and destinations."
+                    ? "Add something to write from, and pick at least one platform."
                     : sourceHealth?.status === "needs_verification"
                       ? "Ready to verify source and build."
                       : providerReadiness.ready
                         ? "Ready to shape the campaign."
-                        : "Connect a model route."}
+                        : "Connect an AI model."}
                 </h3>
               </div>
               <b className={composeReady && sourceHealth?.status === "ready" ? "is-ready" : ""}>
@@ -273,17 +273,17 @@ export default function DestinationsStage({
             </div>
             <p>
               {!sourceAndChannelsReady
-                ? sourceHealth?.reason || "Add product evidence and select at least one destination."
+                ? sourceHealth?.reason || "Add something to write from, and pick at least one platform."
                 : sourceHealth?.status === "needs_verification"
-                  ? "SignalFlow will verify remote or repository sources before any model call. If none becomes usable evidence, generation stops with a precise source reason."
+                  ? "We'll check your links and repo first, before any model call. If we can't read any of them, we'll stop and tell you which one failed."
                   : providerReadiness.ready
-                    ? "SignalFlow has verified usable context and a real model route to build editable drafts."
+                    ? "SignalFlow has something to write from and an AI model ready to build editable drafts."
                     : providerReadiness.reason}
             </p>
             <div className="compose-readiness__metrics">
-              <div><strong>{sourceSignals}</strong><span>{sourceHealth?.status === "needs_verification" ? "source candidates" : "source signals"}</span></div>
+              <div><strong>{sourceSignals}</strong><span>things to write from</span></div>
               <div><strong>{channels.length}</strong><span>destinations</span></div>
-              <div><strong>{provider.label}</strong><span>generation route</span></div>
+              <div><strong>{provider.label}</strong><span>AI model</span></div>
             </div>
           </div>
         </div>

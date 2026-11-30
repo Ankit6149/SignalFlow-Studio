@@ -29,23 +29,24 @@ test("the landing route has one component owner and uses the shared BrandMark", 
 });
 
 test("the landing explains the canonical work to judgment loop instead of a generic post generator", () => {
-  assert.match(landing, /You do the work/);
-  assert.match(landing, /SignalFlow finds what’s worth saying/);
+  assert.match(landing, /Turn one thing you learned this week/);
+  assert.match(landing, /For builders who ship more than they post/);
   assert.match(landing, /Content should come from the work/);
-  assert.match(landing, /More than a post generator/);
-  assert.match(landing, /Automation everywhere except the judgment/);
-  for (const stage of ["Capture", "Shape", "Create", "Review", "Publish"]) {
+  assert.match(landing, /Nothing copyable until you approve the exact words/);
+  assert.match(landing, /SignalFlow does the middle work\. You make the call\./);
+  for (const stage of ["Capture", "Shape", "Create", "Review", "Copy"]) {
     assert.ok(landing.includes(`\"${stage}\"`), `missing canonical flow stage: ${stage}`);
   }
-  assert.match(landing, /Exact revision/);
+  assert.doesNotMatch(landing, /"Publish"|Exact revision/);
+  assert.match(landing, /exact words/);
   assert.match(landing, /Approve/);
-  assert.match(landing, /Request change/);
+  assert.match(landing, /ask for a change/);
 });
 
 test("landing entry points lead to the canonical SignalFlow workspaces", () => {
   assert.match(landing, /href="\/signals"/);
   assert.match(landing, /href="\/today"/);
-  assert.match(landing, /href="\/plan"/);
+  assert.doesNotMatch(landing, /href="\/plan"/);
   assert.doesNotMatch(landing, /Create your posting package|Turn one product story into a campaign built for every channel/);
 });
 
@@ -53,8 +54,8 @@ test("landing product theatre preserves source evidence voice and exact-review t
   assert.match(landing, /Real work/);
   assert.match(landing, /Story opportunity/);
   assert.match(landing, /Your judgment/);
-  assert.match(landing, /source evidence/);
-  assert.match(landing, /voice applied/);
+  assert.match(landing, /Written from the Signal on the left/);
+  assert.match(landing, /In your Voice/);
   assert.match(landing, /Changes require approval again/);
   assert.match(landing, /Silence remains a valid outcome/);
 });

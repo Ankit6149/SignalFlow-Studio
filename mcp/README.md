@@ -2,6 +2,8 @@
 
 This stdio MCP server lets compatible AI clients create SignalFlow campaigns through the same `/api/launch_kit` product API used by Studio.
 
+No tool publishes or schedules; the owner approves the exact revision and posts manually.
+
 ## Start
 
 ```bash

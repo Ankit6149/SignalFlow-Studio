@@ -100,3 +100,24 @@
 .heroCopy {
   max-width: 100%;
 }
+
+/* Landing self-explanatory pass: readable theatre type, demo near the fold. */
+.theatre{margin-top:2rem}
+.heroCopy>p.heroMicrocopy{margin-top:.85rem;font-size:.8rem;line-height:1.55;color:var(--muted)}
+.heroProof span{font-size:.75rem}
+.exampleCaption{margin-top:.85rem;font-size:.8rem;line-height:1.55;color:var(--muted)}
+.exampleCaption a{color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:.18rem}
+.theatreBar span,.theatreBar i,.theatreBar small,.laneLabel span,.laneLabel b,.eventTop small,.draftTop small,.eventTop b,.sourceEvent>strong,.sourceEvent>p,.eventMeta,.laneCaption,.opportunityTop span,.opportunityCard>p,.storySignals,.angleStrip span,.angleStrip b,.outputBridge b,.reviewAction span,.reviewAction small,.reviewAction button,.githubBadge,.copyHint{font-size:.75rem}
+.laneCaption{color:var(--muted)}
+.sourceEvent>strong{font-size:.82rem}
+.draftCard>p{font-size:.85rem}
+.githubBadge{display:block;margin-top:.6rem;padding:.45rem .55rem;border:1px dashed var(--line);border-radius:.45rem;color:var(--muted);line-height:1.4}
+.platformToggle{display:flex;gap:.35rem}
+.platformToggle button{min-height:2rem;padding:0 .55rem;border:1px solid var(--line);border-radius:.48rem;background:#fff;color:#5d574e;font:inherit;font-size:.75rem;font-weight:700;display:inline-flex;align-items:center;gap:.35rem;cursor:pointer}
+.platformToggle button[aria-pressed="true"]{background:#16181d;border-color:#16181d;color:#fff}
+.reviewAction{grid-template-columns:minmax(0,1fr) auto auto auto}
+.reviewAction button{cursor:pointer}
+.reviewAction button:disabled{cursor:not-allowed;opacity:.55}
+.reviewAction button:nth-of-type(2){background:#16181d;border-color:#16181d;color:#fff}
+.copyHint{display:block;margin-top:.5rem;color:var(--muted);line-height:1.45}
+@media(max-width:1120px){.reviewAction{grid-template-columns:1fr 1fr}}

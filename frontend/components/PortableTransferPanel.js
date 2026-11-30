@@ -109,6 +109,8 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
   const [selectedCampaignIds, setSelectedCampaignIds] = useState([]);
   const [preparedArchive, setPreparedArchive] = useState(null);
   const [reports, setReports] = useState([]);
+  const [reportsLoaded, setReportsLoaded] = useState(false);
+  const [reportsLoadFailed, setReportsLoadFailed] = useState(false);
   const [notice, setNotice] = useState(null);
   const [confirmRollbackId, setConfirmRollbackId] = useState("");
   const fileInputRef = useRef(null);
@@ -127,8 +129,12 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
   async function refreshReports() {
     try {
       setReports(await transferApplication.listReports());
+      setReportsLoadFailed(false);
+      setReportsLoaded(true);
     } catch {
       setReports([]);
+      setReportsLoadFailed(true);
+      setReportsLoaded(true);
     }
   }
 
@@ -323,6 +329,42 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
   const exclusions = preview?.exclusions || [];
   const conflicts = preview?.conflicts || [];
   const preparedManifest = preparedArchive?.manifest;
+  const showCollapsedTransfer = campaigns.length === 0 && reports.length === 0 && reportsLoaded && !reportsLoadFailed && !state.archive && !preview && !state.report && !state.error;
+
+  if (showCollapsedTransfer) {
+    return (
+      <section className={`${styles.root} portable-transfer`} aria-labelledby="portable-transfer-title">
+        <header className="portable-transfer__heading">
+          <div>
+            <p className="portable-transfer__eyebrow">Backup & move</p>
+            <h2 id="portable-transfer-title">Have a SignalFlow backup file? Restore it here.</h2>
+          </div>
+        </header>
+        {notice && (
+          <div className={`portable-transfer__notice is-${notice.type}`} role={notice.type === "error" ? "alert" : "status"} aria-live="polite">
+            {notice.text}
+          </div>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          className="portable-transfer-file-input"
+          accept=".json,.signalflow.json,application/json"
+          onChange={handleArchiveFile}
+          tabIndex={-1}
+        />
+        <button
+          type="button"
+          className="portable-transfer-dropzone"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={!view.canChooseFile}
+        >
+          <strong>{state.selectedFileName || "Choose a SignalFlow backup"}</strong>
+          <span>Maximum {formatBytes(DEFAULT_MAX_ARCHIVE_BYTES)} · nothing changes until you confirm restore</span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section className={`${styles.root} portable-transfer`} aria-labelledby="portable-transfer-title">
@@ -334,7 +376,7 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
             Download selected campaigns and assets, or restore them later. Private credentials and local-only paths stay out of the backup.
           </p>
         </div>
-        <span className="portable-transfer__schema">Backup format v{PORTABLE_ARCHIVE_SCHEMA_VERSION}</span>
+
       </header>
 
       {notice && (
@@ -402,11 +444,11 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
                 <div><strong>{preparedManifest.campaignCount}</strong><span>campaigns</span></div>
                 <div><strong>{preparedManifest.assetCount}</strong><span>assets</span></div>
                 <div><strong>{preparedManifest.sourceArtifactCount}</strong><span>source records</span></div>
-                <div><strong>{formatBytes(preparedManifest.estimatedAssetBytes)}</strong><span>asset payload</span></div>
+                <div><strong>{formatBytes(preparedManifest.estimatedAssetBytes)}</strong><span>files included</span></div>
               </div>
               <div className="portable-transfer-integrity">
-                <span>File check</span>
-                <code title={preparedArchive.integrity?.digest}>{preparedArchive.integrity?.digest?.slice(0, 18)}…</code>
+                <details><summary>Details</summary>
+                <code title={preparedArchive.integrity?.digest}>{preparedArchive.integrity?.digest}</code></details>
               </div>
               {preparedManifest.exclusions?.length > 0 && (
                 <details>
@@ -460,20 +502,20 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
               >
                 <option value={LOCAL_WORKSPACE_ID}>This browser library</option>
               </select>
-              <small>Personal Alpha currently restores backups into this browser library.</small>
+              <small>This version of SignalFlow restores into this browser's library.</small>
             </label>
             <label>
-              <span>If matching records exist</span>
+              <span>If a campaign is already here</span>
               <select
                 value={state.conflictPolicy}
                 onChange={(event) => void changeConflictPolicy(event.target.value)}
                 disabled={view.busy}
               >
-                <option value={TRANSFER_CONFLICT_POLICIES.SKIP}>Keep existing records</option>
+                <option value={TRANSFER_CONFLICT_POLICIES.SKIP}>Keep what's here</option>
                 <option value={TRANSFER_CONFLICT_POLICIES.COPY}>Restore as independent copies</option>
-                <option value={TRANSFER_CONFLICT_POLICIES.REPLACE}>Replace matching records</option>
+                <option value={TRANSFER_CONFLICT_POLICIES.REPLACE}>Replace what's here</option>
               </select>
-              <small>Replacing matching records can be undone from the restore report.</small>
+              <small>Replacing can be undone from restore history below.</small>
             </label>
           </div>
 
@@ -483,7 +525,7 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
                 <div><strong>{preview.counts?.campaigns || 0}</strong><span>campaigns</span></div>
                 <div><strong>{preview.counts?.assets || 0}</strong><span>assets</span></div>
                 <div><strong>{preview.counts?.sourceArtifacts || 0}</strong><span>source records</span></div>
-                <div><strong>{formatBytes(preview.estimatedAssetBytes)}</strong><span>asset payload</span></div>
+                <div><strong>{formatBytes(preview.estimatedAssetBytes)}</strong><span>files included</span></div>
               </div>
 
               {validationErrors.length > 0 && (
@@ -550,8 +592,8 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
           {state.report && (
             <div className="portable-transfer-current-report" role="status" aria-live="polite">
               <strong>{STATUS_LABELS[state.report.status] || state.report.status}</strong>
-              <span>{state.report.summary?.imported ?? state.report.summary?.completed ?? 0} records applied · {state.report.summary?.skipped || 0} skipped</span>
-              <small>Report {state.report.transferReportId} · updated {formatDate(state.report.updatedAt)}</small>
+              <span>{state.report.summary?.imported ?? state.report.summary?.completed ?? 0} restored · {state.report.summary?.skipped || 0} skipped</span>
+              <small>Updated {formatDate(state.report.updatedAt)}</small>
             </div>
           )}
         </article>
@@ -566,7 +608,9 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
           <button type="button" onClick={() => void refreshReports()}>Refresh</button>
         </div>
 
-        {reports.length === 0 ? (
+        {reportsLoadFailed ? (
+          <p className="portable-transfer-empty">Couldn't load restore history.</p>
+        ) : reports.length === 0 ? (
           <p className="portable-transfer-empty">No restore reports are stored in this browser yet.</p>
         ) : (
           <div className="portable-transfer-report-list">
@@ -574,7 +618,7 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
               <article key={report.transferReportId} className="portable-transfer-report">
                 <div>
                   <span className={`portable-transfer-status is-${report.status}`}>{STATUS_LABELS[report.status] || report.status}</span>
-                  <strong>{report.summary?.imported ?? report.summary?.completed ?? report.items?.length ?? 0} processed records</strong>
+                  <strong>{report.summary?.imported ?? report.summary?.completed ?? report.items?.length ?? 0} items restored</strong>
                   <small>{formatDate(report.updatedAt)} · {report.conflictPolicy || "skip"} matching-record rule</small>
                 </div>
                 <div className="portable-transfer-report__actions">

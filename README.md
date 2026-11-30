@@ -4,6 +4,8 @@ SignalFlow Studio is evolving into a **content operating system for people who w
 
 The intended experience is:
 
+> Target experience shown below. Shipping today: the GP1 capture → prepare → approve → copy loop for LinkedIn and X — see Current implemented foundation.
+
 ```text
 Work normally or tell SignalFlow directly what you want to create
     ↓
@@ -55,7 +57,7 @@ Implemented foundations include:
 - canonical Asset/SourceArtifact/AssetProcessing records;
 - versioned capability discovery at `/api/capabilities`;
 - MCP tools for capability/provider checks, source validation, hosted strategy, destination generate/retry/edit, review retrieval, trackable campaign work, cancellation, and deterministic export;
-- official connector code paths for LinkedIn, X, and Reddit where genuinely configured and verified.
+- official connector code paths for LinkedIn, X, and Reddit where genuinely configured and verified — code paths only; no production posting is accepted.
 
 ### Compatibility/manual Campaign invariants
 

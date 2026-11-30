@@ -16,36 +16,37 @@ test("landing exposes durable semantic navigation and current workspace entry po
   assert.match(page, /<footer>/);
   assert.match(page, /href="\/signals"/);
   assert.match(page, /href="\/today"/);
-  assert.match(page, /href="\/plan"/);
+  assert.doesNotMatch(page, /href="\/plan"/);
 });
 
 test("landing states the work-to-judgment product thesis and canonical operating flow", () => {
-  assert.match(page, /Content operating system/);
-  assert.match(page, /You do the work/);
-  assert.match(page, /SignalFlow finds what’s worth saying/);
+  assert.match(page, /For builders who ship more than they post/);
+  assert.match(page, /Turn one thing you learned this week/);
+  assert.match(page, /that's a Signal/);
   assert.match(page, /Content should come from the work/);
-  assert.match(page, /More than a post generator/);
-  for (const stage of ["Capture", "Shape", "Create", "Review", "Publish"]) {
+  assert.match(page, /From a moment in your work to words you'd sign/);
+  for (const stage of ["Capture", "Shape", "Create", "Review", "Copy"]) {
     assert.ok(page.includes(`\"${stage}\"`), `missing canonical stage ${stage}`);
   }
 });
 
 test("landing keeps approval privacy and silence as explicit product boundaries", () => {
-  assert.match(page, /Exact revision/);
+  assert.match(page, /Exact words/);
+  assert.doesNotMatch(page, /Exact revision/);
   assert.match(page, /Changes require approval again/);
-  assert.match(page, /Request change/);
+  assert.match(page, /ask for a change/);
   assert.match(page, /Approve/);
   assert.match(page, /privacy should fail closed by design/);
   assert.match(page, /Silence remains a valid outcome/);
-  assert.match(page, /Automation everywhere except the judgment/);
+  assert.match(page, /SignalFlow does the middle work\. You make the call\./);
 });
 
 test("landing describes only the currently demonstrated source narrative and review capabilities", () => {
-  assert.match(page, /Manual \+ GitHub signals/);
-  assert.match(page, /LinkedIn \+ X narratives/);
-  assert.match(page, /source evidence/);
-  assert.match(page, /voice applied/);
-  assert.match(page, /Evidence-bound review/);
+  assert.match(page, /GitHub capture — in testing, not needed for your first Signal/);
+  assert.match(page, /LinkedIn \+ X drafts/);
+  assert.match(page, /Written from the Signal on the left/);
+  assert.match(page, /In your Voice/);
+  assert.match(page, /Nothing is copyable until you approve it/);
   assert.doesNotMatch(page, /auto[- ]?publish|fully autonomous|publishes without approval/i);
 });
 
@@ -57,7 +58,7 @@ test("landing has no external runtime asset dependency", () => {
 });
 
 test("landing keeps the approved editorial structure responsive and motion-safe", () => {
-  for (const section of ["hero", "statementSection", "flowSection", "systemSection", "controlSection", "finalSection"]) {
+  for (const section of ["hero", "statementSection", "flowSection", "controlSection", "finalSection"]) {
     assert.match(page, new RegExp(`styles\\.${section}`));
   }
   assert.match(styles, /@media\(max-width:1120px\)/);
@@ -68,8 +69,8 @@ test("landing keeps the approved editorial structure responsive and motion-safe"
 );
 
 test("landing closes with a direct judgment-oriented SignalFlow entry point", () => {
-  assert.match(page, /Build first\. Content follows\./);
-  assert.match(page, /Keep doing the work/);
-  assert.match(page, /Open SignalFlow Studio/);
+  assert.match(page, /Write what happened\. Approve what you'd sign\./);
+  assert.match(page, /Start with one Signal/);
+  assert.match(page, /Capture your first Signal/);
   assert.match(page, /Signal to story to judgment\./);
 });

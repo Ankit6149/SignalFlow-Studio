@@ -33,7 +33,7 @@ test("landing headlines are plain sentences without glow or italic accents", () 
   assert.doesNotMatch(landing, /heroGlow/);
   assert.doesNotMatch(landing, /<em>/);
   assert.doesNotMatch(landing, /Capture a Signal <Arrow/);
-  assert.match(landing, /You do the work\. SignalFlow finds/);
+  assert.match(landing, /Turn one thing you learned this week into a LinkedIn and X post/);
   assert.match(landing, /Real work/);
   assert.match(landing, /Your judgment/);
 });

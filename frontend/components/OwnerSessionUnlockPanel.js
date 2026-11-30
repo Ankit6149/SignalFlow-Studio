@@ -28,6 +28,7 @@ function messageFor(error) {
 export default function OwnerSessionUnlockPanel({
   title = "Unlock this workspace to continue.",
   description = "Connected work stays private until your owner session is unlocked.",
+  hint = "Only for drafts — saving a Signal works now.",
 }) {
   const [state, setState] = useState({ status: "checking", misconfigured: false });
   const [ownerKey, setOwnerKey] = useState("");
@@ -97,7 +98,7 @@ export default function OwnerSessionUnlockPanel({
         <summary className={styles.summary}>
           <span className={styles.summaryText}>
             <strong id="owner-unlock-title">{title}</strong>
-            <span className={styles.summaryHint}>Only for drafts — saving a Signal works now.</span>
+            <span className={styles.summaryHint}>{hint}</span>
           </span>
           <span className={styles.unlockAffordance}>Unlock</span>
         </summary>
@@ -106,6 +107,7 @@ export default function OwnerSessionUnlockPanel({
         <span className={styles.kicker}>Private workspace</span>
 
         <p>{description}</p>
+        <p>This key was set by whoever deployed this SignalFlow instance (its SIGNALFLOW_ACCESS_KEY secret). It is not your GitHub password or a model API key, and it cannot be recovered here. If you deployed this instance, check your hosting provider&apos;s environment settings; otherwise ask its owner.</p>
       </div>
       <form className={styles.form} onSubmit={unlock}>
         <label htmlFor="workspace-owner-key">Owner access key</label>

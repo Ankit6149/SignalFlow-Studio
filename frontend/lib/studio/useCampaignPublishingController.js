@@ -6,6 +6,8 @@ import { OFFICIAL_CONNECTORS } from "./studioCatalog.mjs";
 
 export function useCampaignPublishingController({
   connections,
+  connectionsError,
+  accessToken,
   campaignFreshness,
   activeChannel,
   activeMeta,
@@ -26,7 +28,7 @@ export function useCampaignPublishingController({
     currentConnection?.profile?.username ||
     currentConnection?.profile?.name ||
     currentConnection?.profile?.displayName ||
-    "No connected account";
+    (!accessToken ? "Unlock to see connected accounts" : connectionsError ? "Couldn't check connected accounts" : "No connected account");
 
   const canPublishCurrent = Boolean(
     campaignFreshness.canUseCurrentGeneration &&

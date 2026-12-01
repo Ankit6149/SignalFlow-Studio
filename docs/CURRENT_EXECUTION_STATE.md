@@ -1,6 +1,6 @@
 # SignalFlow Studio — Current Execution State
 
-> **Authoritative execution frontier as of 2026-11-17.**
+> **Authoritative execution frontier as of 2026-12-01.**
 >
 > This is the only short-lived repository status document. Architecture/product documents describe target design; this file records what is merged, deployed, accepted, blocked, and next.
 >
@@ -8,20 +8,20 @@
 >
 > Planned ≠ coded ≠ merged ≠ deployed ≠ accepted.
 >
-> 2026-11-17 reconciliation basis: fetched Git refs at `master` `29c639eb` (#435), observed remote heads and open PRs, the latest GitHub-recorded Production deployment, and locally executed repository gates. It did not run the protected owner GP2 readiness check, configure a remote CDP authority, or perform any credential-backed GP2/GP3 acceptance step; those remain explicitly unproven below.
+> 2026-12-01 reconciliation basis: fetched Git refs at `master` `b562e33` (#438 merged), observed remote heads and open PRs, the GitHub-recorded Production deployment for that exact SHA, live production content smoke (landing, manifest, schema, locked API behavior), and locally executed repository gates. It did not run the protected owner GP2 readiness check in production (the production owner key is not available to this reconciliation), configure a remote CDP authority, or perform any credential-backed GP2/GP3 acceptance step; those remain explicitly unproven below. The 2026-11-17 basis at `29c639eb` (#435) is superseded.
 
 ## Current checkpoint
 
 | Item | Current truth |
 | --- | --- |
 | Default branch | `master` |
-| Latest product-code checkpoint | `29c639ebbd3df760f171369445bd76fd1d6d9f4c` — #435 Align links-only readiness across Studio API and MCP (22 merges after the previously documented #412 checkpoint) |
+| Latest product-code checkpoint | `b562e334f23465b2c6ec75cca586214c519db449` — #438 GP1 first-run loop end to end, signal-to-sentence theme, self-explanatory workspace UX across Signals/Today/Plan/Voice/Create/Library/Connections/Settings, installable PWA, and qualified public GP2 claims (8 commits on top of #435) |
 | Dependency-security checkpoint | `97e56344a36e051cea170f3b85267f10d3ce7f10` — #413 Next.js 16.4.5 / current critical-high production audit baseline, included in current `master` |
-| Runtime checkpoint | Latest GitHub-recorded successful Production deployment is `98aff7a07b5f2bfd7fd7e1dcfc92aeb88b8c6d91` (#434), GitHub deployment `7835905047`, state `success` at 2026-11-16T20:44:54Z. No GitHub deployment object for #435 existed when checked. The previously documented #412 deployment (`dpl_3r5QKunB2djGsdeo1gX7nDQQ7uEY`) is historical evidence, not the current checkpoint. |
+| Runtime checkpoint | Latest GitHub-recorded successful Production deployment is `b562e334f23465b2c6ec75cca586214c519db449` (#438), GitHub deployment `8199689135`, state `success` at 2026-12-01T15:13:54Z. Live content smoke on the canonical origin confirmed the new landing, PWA manifest with install screenshots, GP2-qualified schema, and locked-owner `401 owner_session_required` API behavior. The previously documented #434 deployment (`7835905047`) is historical evidence, not the current checkpoint. |
 | Post-reconciliation checkpoint | `repo-hygiene-2026-10-05` — immutable repository-reconciliation tag created by #405 |
-| Runtime/code relationship | **Not proven aligned at #435.** `master` is one product-code merge beyond the latest GitHub-recorded successful Production deployment (#434). Do not infer that production runs #435 until a deployment identity for that SHA (or a later one) is recorded. |
-| Observed remote branches | `master`; reserved `feat/refine-workspace-loader-gate-c-20260915`; active `feat/hosted-content-sequence-parity-20261117` (8 branch-only commits); active `feat/source-health-workspace-20261117` (7 branch-only commits); `fix/windows-test-file-url-paths` (open PR #436). See Branch / PR hygiene below. |
-| Open PRs | #315 reserved draft / DO NOT MERGE; #436 Windows test-harness path fix (locally verified, unmerged) |
+| Runtime/code relationship | **Proven aligned at `b562e33`.** The GitHub-recorded successful Production deployment `8199689135` is for the exact `master` tip, and live content matches that build. |
+| Observed remote branches | `master`; reserved `feat/refine-workspace-loader-gate-c-20260915`; `feat/hosted-content-sequence-parity-20261117`; `feat/source-health-workspace-20261117`; `fix/windows-test-file-url-paths` (open PR #436). The merged #438 head branch was auto-deleted on merge. See Branch / PR hygiene below. |
+| Open PRs | #315 reserved draft / DO NOT MERGE; #436 Windows test-harness path fix — still open but functionally superseded (the `fileURLToPath` conversions landed via #438 and the Windows suite passes on `master`); close-or-refresh is an owner decision |
 | Golden Path 1 | Accepted |
 | Golden Path 2 | Active; not owner-accepted |
 | Golden Path 3 | Not accepted end to end |
@@ -30,7 +30,7 @@
 | Landing rebuild | #135 closed complete |
 | CSS architecture | #44 architecture complete; #404 live desktop overflow defect fixed/verified; explicit tablet/mobile + 200% zoom capture remains acceptance-only |
 | No-Playwright rule | Preserved; unsupported Playwright capture remains absent |
-| Local verification (2026-11-17, Windows, at `29c639e`) | Frontend suite 1,015 pass / 2 fail on unmodified `master` — both are the Windows file-URL test-harness conversions fixed by #436 (with #436: 1,023/1,023 pass); GP2 preflight 194/194; MCP 30/31 (the `SIGTERM` clean-exit expectation fails under Windows process semantics); Python 9/9; public-metadata check pass; production dependency audit 0 vulnerabilities; production build pass; function-trace audit pass (46 routes). GitHub Actions results were not used as evidence for this reconciliation. |
+| Local verification (2026-12-01, Windows, at `b562e33`) | Frontend suite 1,115/1,115 pass on `master`; GP2/hosted subset 200/200 pass; production build pass; live GP1 loop verified locally end to end (capture → prepare → approve → copyable approved text, including one honestly-degraded partial run under provider quota failure); Impeccable detector clean on touched surfaces; true-390px emulated-device rendering verified without overflow on production landing/Signals (physical-device PWA install still unverified); GP2 readiness logic exercised locally with a simulated production-shaped environment (40-character owner key, `DATABASE_URL` present, CDP endpoint, capture environment, uncredentialed HTTPS capture target origin) reporting 8/8 configured at presence/format level — this proves the check logic only, not live database connectivity, CDP reachability, or production configuration. GitHub Actions was unavailable and was not used as evidence for this reconciliation. The 2026-11-17 verification line is superseded. |
 
 ## Repository hygiene outcome
 

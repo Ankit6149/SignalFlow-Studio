@@ -74,6 +74,21 @@ implementation: `frontend/lib/server/gp2Readiness.mjs` (exactly eight
 checks; `ready` means every check reports configured — it does not
 mean the GP2 journey passed).
 
+**Apply the database schema before step 1.** Setting `DATABASE_URL`
+only satisfies the readiness presence check; the hosted tables come
+from the SQL files in `frontend/db/migrations/`, and nothing applies
+them automatically. After the production database exists and
+`DATABASE_URL` points at it, run once from a trusted shell:
+
+```sh
+DATABASE_URL=<production connection string> npm --prefix frontend run db:migrate
+```
+
+Every migration is idempotent, so re-running is safe; use
+`npm --prefix frontend run db:migrate -- --dry-run` to preview the
+file/statement list without connecting. Never paste the connection
+string into an issue, PR, or this runbook.
+
 ## Step 1 — Protected readiness: require 8/8 (Gate-C step 1)
 
 1. Unlock the owner session in the deployed Studio.

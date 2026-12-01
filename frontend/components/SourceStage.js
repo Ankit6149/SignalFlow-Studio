@@ -12,8 +12,10 @@ export default function SourceStage({
   files,
   sourceArtifactSummary,
   sourceHealth,
+  sourceCanProceed,
   onRemoveFile,
 }) {
+  const canProceed = sourceCanProceed ?? (sourceHealth?.status === "ready" || sourceHealth?.status === "needs_verification");
   return (
     <section
       className={`${styles.root} panel composer-panel ${hidden ? "is-step-hidden" : ""}`}
@@ -56,7 +58,7 @@ export default function SourceStage({
               {sourceHealth.counts.needsVerification > 0
                 ? `${sourceHealth.counts.needsVerification} unique public link${sourceHealth.counts.needsVerification === 1 ? "" : "s"} will be verified securely before generation.`
                 : sourceHealth.counts.invalid > 0
-                  ? "Fix invalid or credential-bearing links before continuing."
+                  ? "Remove links that contain passwords or keys, and fix any broken links."
                   : "Duplicate links are ignored."}
             </small>
           )}
@@ -87,7 +89,7 @@ export default function SourceStage({
         <div className="upload-zone__icon">＋</div>
         <div>
           <strong>Add source files</strong>
-          <span>Text and code are extracted; images stay honest asset references.</span>
+          <span>We read text and code; images are kept as attachments, not read.</span>
         </div>
         <span className="text-button" aria-hidden="true">
           Browse
@@ -96,7 +98,7 @@ export default function SourceStage({
 
       {files.length > 0 && (
         <>
-          <div className="file-list" aria-label="Canonical campaign sources">
+          <div className="file-list" aria-label="Your files">
             {files.map((file, index) => {
               const sourceState = sourceFilePresentation(file);
               return (
@@ -130,10 +132,10 @@ export default function SourceStage({
             })}
           </div>
           <div className="source-contract-summary" role="status" aria-live="polite">
-            <strong>Source contract v1</strong>
-            <span>{sourceArtifactSummary.usable_evidence || 0} usable</span>
+            <strong>Your files</strong>
+            <span>{sourceArtifactSummary.usable_evidence || 0} read</span>
             <i />
-            <span>{sourceArtifactSummary.reference_only || 0} reference only</span>
+            <span>{sourceArtifactSummary.reference_only || 0} kept as attachments</span>
             {(sourceArtifactSummary.processing || 0) > 0 && (
               <>
                 <i />
@@ -148,6 +150,11 @@ export default function SourceStage({
             )}
           </div>
         </>
+      )}
+      {!canProceed && (
+        <p id="source-proceed-reason" className="source-proceed-reason" role="status">
+          Add a short note about what happened, a link, a repo, or a file to continue.
+        </p>
       )}
     </section>
   );

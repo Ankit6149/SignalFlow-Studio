@@ -21,7 +21,7 @@ function titleCase(value) {
 }
 
 function originLabel(origin) {
-  return origin === "hosted" ? "Connected source" : "Direct create";
+  return origin === "hosted" ? "Connected source" : "Created here";
 }
 
 export default function PlanWorkspace() {
@@ -63,6 +63,7 @@ export default function PlanWorkspace() {
     reload();
   }, [reload]);
 
+  const hostedLocked = hostedState.status === "unavailable" && hostedState.code === "owner_session_required";
   const activeEntry = opportunities.find((entry) => entry.key === activeKey) || null;
   const active = activeEntry?.opportunity || null;
   const selectedAngle = active
@@ -125,31 +126,31 @@ export default function PlanWorkspace() {
   }
 
   return (
-    <WorkspaceShell activeItem="plan" statusLabel="Editorial planning · Personal Alpha" statusTone="ready">
+    <WorkspaceShell activeItem="plan" statusLabel="Editorial planning, Personal Alpha" statusTone="ready">
       <main className={styles.page} id="workspace-content">
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>PLAN · EDITORIAL JUDGMENT</p>
+            <p className={styles.eyebrow}>Plan</p>
             <h1>Choose the story before SignalFlow writes the post.</h1>
-            <p>Connected work and direct ideas meet here as persisted opportunities. Start with SignalFlow&apos;s exact recommendation, choose another direction, write your own, defer it, or decide it should not become content.</p>
-            {hostedState.status === "error" && <p className={judgmentStyles.hostedState}>Connected-source opportunities could not be loaded. Direct-create planning is still available.</p>}
+            <p>Ideas from your connected work and from the Signals you captured wait here. Accept SignalFlow&apos;s suggested angle, choose another, write your own, snooze it, or decide it should never become a post.</p>
+            {hostedState.status !== "ready" && !hostedLocked && <p className={judgmentStyles.hostedState}>Ideas from your connected sources could not load right now, so this list may be incomplete. Anything saved in this browser still works below.</p>}
           </div>
           <Link className={styles.captureLink} href="/signals">+ Capture another signal</Link>
         </header>
 
-        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
+        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
 
         {!opportunities.length ? (
           <section className={styles.empty}>
-            <span>NO OPPORTUNITIES YET</span>
-            <h2>SignalFlow is waiting for something worth your judgment.</h2>
-            <p>Connected GitHub work can arrive here automatically once the hosted source path is configured. You can also capture a thought, lesson, update, decision, or topic directly.</p>
+            <span>{hostedLocked ? "Locked" : "No opportunities yet"}</span>
+            <h2>{hostedLocked ? "Unlock above to see work from your connected sources." : "SignalFlow is waiting for something worth your judgment."}</h2>
+            <p>{hostedLocked ? "Your connected ideas may already be waiting behind the lock. Anything you capture now is saved in this browser — you can start without unlocking." : "Work from a connected GitHub account can land here on its own. Or capture a thought, lesson, update, decision, or topic yourself."}</p>
             <Link href="/signals">Capture a signal</Link>
           </section>
         ) : (
           <div className={styles.layout}>
             <aside className={styles.inbox} aria-label="Opportunity inbox">
-              <div className={styles.inboxTitle}><span>OPPORTUNITIES</span><small>{opportunities.length} active</small></div>
+              <div className={styles.inboxTitle}><span>Opportunities</span><small>{opportunities.length} active</small></div>
               <div className={styles.inboxList}>
                 {opportunities.map((entry) => {
                   const item = entry.opportunity;
@@ -185,7 +186,7 @@ export default function PlanWorkspace() {
                     <div>
                       <h2>{active.title}</h2>
                       <p className={styles.summary}>{active.summary}</p>
-                      <div className={styles.whyNow}><span>WHY NOW</span><p>{active.whyNow}</p></div>
+                      <div className={styles.whyNow}><span>Why now</span><p>{active.whyNow}</p></div>
                     </div>
                     <div className={styles.scorePanel}>
                       <strong>{formatScore(active.score)}</strong>

@@ -576,6 +576,7 @@ export function projectOwnerComingUp({
     .map(normalizeContentPiece)
     .map((record) => [record.contentPieceId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
+  const revisions = new Map(planning.filter((record) => record?.kind === "PlatformVariantRevision").map(normalizePlatformVariantRevision).map((record) => [record.platformVariantRevisionId, record]));
   const grouped = new Map();
 
   for (const variant of planning
@@ -605,7 +606,7 @@ export function projectOwnerComingUp({
       destination: variant.destination,
       platformVariantId: variant.platformVariantId,
       platformVariantRevisionId: variant.currentRevisionId,
-      status: variant.status,
+      status: variant.status, content: revisions.get(variant.currentRevisionId)?.content || "", segments: revisions.get(variant.currentRevisionId)?.segments || [],
     });
     if (String(variant.updatedAt || "") > String(existing.updatedAt || "")) {
       existing.updatedAt = variant.updatedAt;

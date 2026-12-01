@@ -1,6 +1,7 @@
 import "../app/globals.css";
 import "../app/app-workspace.css";
 import "../app/studio-product.css";
+import ServiceWorkerRegistration from "../components/ServiceWorkerRegistration";
 import WorkspaceAccessibility from "../components/WorkspaceAccessibility";
 import { CampaignEditorSessionProvider } from "../lib/studio/CampaignEditorSessionContext.js";
 
@@ -11,7 +12,7 @@ const faq = [
   {
     question: "What can I use SignalFlow for today?",
     answer:
-      "SignalFlow can capture manual ContentSignals, connect verified GitHub repository context into hosted Signals and Opportunities, continue connected Opportunities into durable Voice and NarrativeStrategy planning, and run the accepted exact-review path for LinkedIn and X. The legacy campaign builder remains compatibility-only while canonical Direct Create is rebuilt on the same Content OS records.",
+      "SignalFlow can capture manual ContentSignals, prepare them for review, and run the accepted exact-review path for LinkedIn and X, where you approve one exact visible revision and copy its text to post yourself. The GitHub-connected journey (GP2) is built and in owner acceptance; it is not yet accepted as working. The legacy campaign builder remains compatibility-only while canonical Direct Create is rebuilt on the same Content OS records.",
   },
   {
     question: "What is SignalFlow?",
@@ -21,12 +22,12 @@ const faq = [
   {
     question: "Does SignalFlow publish without approval?",
     answer:
-      "No. Approval is bound to an exact visible revision. A changed or regenerated draft requires judgment again, and publication is kept separate from preparation until the external outcome is confirmed.",
+      "No. Approval is bound to an exact visible revision. A changed or regenerated draft requires judgment again. SignalFlow does not publish today; you copy the exact approved text and post it yourself.",
   },
   {
     question: "Where is current state stored?",
     answer:
-      "The accepted personal owner path still uses browser-local recovery for some records, while GitHub source connections, ProjectContext, Signals, Opportunities, Identity, NarrativeStrategy, and ContentPiece continuity are being moved into the hosted relational path. SignalFlow does not describe prepared content as publicly published until an external publication is confirmed.",
+      "The accepted personal owner path still uses browser-local recovery for some records, while GitHub source connections, ProjectContext, Signals, Opportunities, Identity, NarrativeStrategy, and ContentPiece continuity are built in the hosted relational path (in owner acceptance; not yet accepted as working). SignalFlow does not describe prepared content as publicly published until an external publication is confirmed.",
   },
   {
     question: "Can I bring my own model provider?",
@@ -73,11 +74,11 @@ const schema = {
       license: `${repositoryUrl}/blob/master/LICENSE`,
       creator: { "@id": `${siteUrl}/#organization` },
       description:
-        "SignalFlow captures meaningful work as Signals, evaluates whether it is worth communicating, resolves narrative direction with Voice and evidence, and returns exact review decisions to the user. Manual owner workflows and a durable GitHub-connected source and planning spine are implemented today; media production, generalized destination-by-form planning, durable publication, and confirmed-public memory continue behind the same canonical records.",
+        "SignalFlow captures meaningful work as Signals, evaluates whether it is worth communicating, resolves narrative direction with Voice and evidence, and returns exact review decisions to the user. Manual owner workflows are implemented today; a durable GitHub-connected source and planning spine (in owner acceptance) is built but not yet accepted as working. Media production, generalized destination-by-form planning, durable publication, and confirmed-public memory continue behind the same canonical records.",
       keywords: [
         "content operating system",
         "content operations",
-        "approval-first publishing",
+        "approval-first content workflow",
         "content signals",
         "GitHub content workflow",
         "narrative planning",
@@ -86,9 +87,9 @@ const schema = {
       ],
       featureList: [
         "Capture manual ContentSignals without requiring an AI call",
-        "Connect verified GitHub repositories with bounded exact-revision context",
-        "Create durable hosted ProjectContext, Signals, and Opportunities from connected repository work",
-        "Continue connected Opportunities into durable Voice, NarrativeStrategy, and ContentPiece planning",
+        "Connect verified GitHub repositories with bounded exact-revision context (in owner acceptance)",
+        "Create durable hosted ProjectContext, Signals, and Opportunities from connected repository work (in owner acceptance)",
+        "Continue connected Opportunities into durable Voice, NarrativeStrategy, and ContentPiece planning (in owner acceptance)",
         "Review LinkedIn and X through immutable revisions with evidence and authenticity checks",
         "Approve one exact visible revision and invalidate approval after later edits or regeneration",
         "Preserve browser-local NarrativeMemory and explainable StyleMemory in the accepted owner path",
@@ -130,7 +131,7 @@ export const metadata = {
     "content operating system",
     "content operations",
     "content signals",
-    "approval-first publishing",
+    "approval-first content workflow",
     "AI content workflow",
     "GitHub content workflow",
     "narrative planning",
@@ -186,15 +187,21 @@ export const metadata = {
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",
-    apple: "/icon.svg",
+    apple: "/icons/apple-touch-icon.png",
   },
   manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "SignalFlow",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f5f2eb",
+  viewportFit: "cover",
+  themeColor: "#11110f",
   colorScheme: "light",
 };
 
@@ -212,6 +219,7 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
+        <ServiceWorkerRegistration />
         <WorkspaceAccessibility />
         <CampaignEditorSessionProvider>
           {children}

@@ -10,7 +10,7 @@ export default function BrandMark({ compact = false, tone = "light", label = "Si
       <img className={styles.glyph} src="/icon.svg" alt="" aria-hidden="true" />
       <span className={styles.copy}>
         <strong>SignalFlow</strong>
-        {!compact && <small>STUDIO</small>}
+        {!compact && <small>Studio</small>}
       </span>
     </span>
   );

@@ -44,7 +44,7 @@ test("first-run credentials stay in the primary route while overrides remain Adv
   assert.ok(connectionTest > detailsClose);
   assert.match(page, /useProviderRouteController\(\{ form, setForm \}\)/);
   assert.match(providerController, /getProviderCredentialPlacement\(\{[\s\S]*provider:\s*form\.provider[\s\S]*providerStatuses\[form\.provider\]/);
-  assert.match(destinations, /No server credential is available for this route\.[\s\S]*browser session/);
+  assert.match(destinations, /This workspace's model isn't available to you right now\. Unlock above, or paste your own API key/);
   assert.match(destinations, /<summary>[\s\S]*Advanced model settings[\s\S]*<\/summary>/);
   assert.doesNotMatch(destinations, /!\['ollama', 'lmstudio'\]\.includes\(form\.provider\) && \([\s\S]*Temporary API key/);
 });

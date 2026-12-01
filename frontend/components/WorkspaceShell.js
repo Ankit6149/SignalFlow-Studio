@@ -10,10 +10,10 @@ import OwnerSessionUnlockPanel from "./OwnerSessionUnlockPanel";
 import styles from "./WorkspaceShell.module.css";
 
 const FLOW = [
-  { id: "signals", label: "Capture", href: "/signals", status: "available" },
-  { id: "plan", label: "Shape", href: "/plan", status: "available" },
+  { id: "signals", label: "Capture", hint: "Signals", href: "/signals", status: "available" },
+  { id: "plan", label: "Shape", hint: "Plan", href: "/plan", status: "available" },
   { id: "create", label: "Create", href: "/studio", status: "available" },
-  { id: "today", label: "Review", href: "/today", status: "available" },
+  { id: "today", label: "Review", hint: "Today", href: "/today", status: "available" },
   { id: "calendar", label: "Publish", status: "planned" },
 ];
 
@@ -133,7 +133,7 @@ export default function WorkspaceShell({ activeItem, children, onNavigate, statu
               {FLOW.map((step, index) => {
                 const active = activeFlow === step.id;
                 const available = step.status === "available";
-                const node = <><b>{String(index + 1).padStart(2, "0")}</b><span>{step.label}</span>{step.status !== "available" && <small>later</small>}</>;
+                const node = <><b>{String(index + 1).padStart(2, "0")}</b><span>{step.label}</span>{step.status !== "available" ? <small>later</small> : step.hint ? <small>{step.hint}</small> : null}</>;
                 return available ? <Link key={step.id} href={step.href} className={`${styles.flowStep} ${active ? styles.flowStepActive : ""}`}>{node}</Link> : <span key={step.id} className={`${styles.flowStep} ${styles.flowStepLocked}`}>{node}</span>;
               })}
             </div>
@@ -146,8 +146,11 @@ export default function WorkspaceShell({ activeItem, children, onNavigate, statu
               description="Direct-create work can stay usable, but GitHub-connected opportunities and reviews need your private owner session. Unlock here and continue on the same page."
             />
           )}
-          {activeItem === "connections" && <><GithubSourceConnectionPanel /><Gp2ReadinessPanel /><Gp2TracePanel /></>}
+          {(activeItem === "signals" || activeItem === "plan" || activeItem === "voice") && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow prepare work for you." description="Saving a Signal in this browser works without unlocking. Finding ideas, planning, and writing drafts use your private owner session — unlock here and continue on the same page." />)}
+          {activeItem === "create" && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow write drafts for you." description="You can write your brief now. Writing drafts uses the workspace model, which needs your private owner session — unlock here and continue on the same page. Or add your own temporary API key in step 2." hint="Only for writing drafts — your brief saves here now." />)}
+          {activeItem === "connections" && <GithubSourceConnectionPanel />}
           {children}
+          {activeItem === "connections" && (<details className={styles.advancedDiagnostics}><summary>Advanced — automation health & event trace</summary><Gp2ReadinessPanel /><Gp2TracePanel /></details>)}
         </main>
       </div>
     </div>

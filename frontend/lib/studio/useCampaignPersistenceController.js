@@ -127,9 +127,9 @@ export function useCampaignPersistenceController({
       const projection = campaignApplication.projectMarkdown(currentCampaignInput());
       downloadText(projection.filename, projection.content, projection.mimeType);
       dispatchCampaign({ type: "MARK_EXPORTED", payload: { exportedAt: new Date().toISOString() } });
-      setMessage({ type: "success", text: "Current campaign revision exported as Markdown." });
+      setMessage({ type: "success", text: "Current campaign exported as Markdown." });
     } catch {
-      setMessage({ type: "error", text: "SignalFlow could not project the current campaign into Markdown." });
+      setMessage({ type: "error", text: "SignalFlow couldn't create the Markdown file. Your drafts are unchanged." });
     }
   }
 
@@ -142,9 +142,9 @@ export function useCampaignPersistenceController({
       const projection = campaignApplication.projectJson(currentCampaignInput());
       downloadText(projection.filename, projection.content, projection.mimeType);
       dispatchCampaign({ type: "MARK_EXPORTED", payload: { exportedAt: new Date().toISOString() } });
-      setMessage({ type: "success", text: "Current campaign revision exported as versioned JSON." });
+      setMessage({ type: "success", text: "Current campaign exported as JSON." });
     } catch {
-      setMessage({ type: "error", text: "SignalFlow could not project the current campaign into JSON." });
+      setMessage({ type: "error", text: "SignalFlow couldn't create the JSON file. Your drafts are unchanged." });
     }
   }
 

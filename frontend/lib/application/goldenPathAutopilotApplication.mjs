@@ -5,6 +5,13 @@ import {
   evaluateVoiceForAutopilot,
 } from "./autopilotPolicy.mjs";
 
+export const GOLDEN_AUTOPILOT_STAGES = Object.freeze({
+  EVALUATING: "evaluating",
+  PLANNING: "planning",
+  WRITING: "writing",
+  CHECKING: "checking",
+});
+
 export const GOLDEN_AUTOPILOT_RESULTS = Object.freeze({
   READY_FOR_JUDGMENT: "ready_for_judgment",
   NEEDS_PLAN: "needs_plan",
@@ -102,8 +109,9 @@ function strategyBoundaryText(strategy) {
     strategy.audienceTakeaway,
     strategy.hookDirection,
     ...(strategy.narrativeArc || []),
-    ...(strategy.factualConstraints || []),
-    ...(strategy.boundaryConstraints || []),
+    // Factual/boundary constraints state guardrails ("never say X").
+    // Scanning them would substring-match the forbidden phrase itself.
+    // Only content-bearing strategy text above is scanned.
   ].filter(Boolean).join("\n");
 }
 
@@ -134,10 +142,22 @@ export function createGoldenPathAutopilotApplication({
     ? requiredService("narrativeMemoryApplication", narrativeMemoryApplication, ["repetitionReport"])
     : null;
 
-  async function prepareSignal(signalId, { refreshOpportunity = false } = {}) {
+  async function prepareSignal(signalId, { refreshOpportunity = false, onStage } = {}) {
+    const emit = (stage, extra = {}) => {
+      if (typeof onStage !== "function") return;
+      const payload = { stage };
+      if (Number.isFinite(extra.current)) payload.current = extra.current;
+      if (Number.isFinite(extra.total)) payload.total = extra.total;
+      try {
+        onStage(Object.freeze(payload));
+      } catch {
+        // Stage callbacks are observational only and must not change outcomes.
+      }
+    };
     const state = { signalId, opportunity: null, strategy: null, contentPiece: null, variants: [], reviews: [] };
 
     try {
+      emit(GOLDEN_AUTOPILOT_STAGES.EVALUATING);
       state.opportunity = await opportunities.evaluateSignal(signalId, { refresh: refreshOpportunity });
     } catch (error) {
       if (privacyFailure(error)) {
@@ -177,6 +197,7 @@ export function createGoldenPathAutopilotApplication({
     if (voicePolicy.outcome !== AUTOPILOT_OUTCOMES.ADVANCE) return mapPolicyResult(voicePolicy, state);
 
     try {
+      emit(GOLDEN_AUTOPILOT_STAGES.PLANNING);
       state.strategy = await planning.buildStrategy(state.opportunity.opportunityId, {
         angleDecision: {
           angleId: opportunityPolicy.angle.angleId,
@@ -244,6 +265,7 @@ export function createGoldenPathAutopilotApplication({
 
     let generationResult;
     try {
+      emit(GOLDEN_AUTOPILOT_STAGES.WRITING);
       generationResult = await generation.generateReadyVariants(state.contentPiece.contentPieceId);
     } catch (error) {
       return outcome(GOLDEN_AUTOPILOT_RESULTS.PARTIAL_FAILURE, error?.message || "The plan was prepared but destination generation did not complete.", {
@@ -256,7 +278,9 @@ export function createGoldenPathAutopilotApplication({
 
     const generationFailures = [...(generationResult.failed || [])];
     const active = (generationResult.bundle?.variants || []).filter(({ variant }) => variant.status !== "omitted");
-    for (const { variant, currentRevision } of active) {
+    emit(GOLDEN_AUTOPILOT_STAGES.CHECKING);
+    for (let index = 0; index < active.length; index += 1) {
+      const { variant, currentRevision } = active[index];
       if (!currentRevision) {
         if (!generationFailures.some((item) => item.platformVariantId === variant.platformVariantId)) {
           generationFailures.push({ platformVariantId: variant.platformVariantId, destination: variant.destination, code: "missing_current_revision", message: "No current revision exists after generation." });
@@ -264,6 +288,7 @@ export function createGoldenPathAutopilotApplication({
         continue;
       }
       try {
+        emit(GOLDEN_AUTOPILOT_STAGES.CHECKING, { current: index + 1, total: active.length });
         const review = await reviews.reviewCurrentVariant(variant.platformVariantId);
         state.reviews.push(review);
       } catch (error) {

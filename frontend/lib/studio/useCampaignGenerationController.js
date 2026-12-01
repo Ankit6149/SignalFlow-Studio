@@ -23,17 +23,17 @@ import {
 export function providerRecoveryMessage(providerError) {
   const action = String(providerError?.recoveryAction || "");
   const messages = {
-    replace_key: "Replace or re-check the provider credential, then retry.",
-    check_permissions: "Check provider permissions or workspace access before retrying.",
+    replace_key: "Replace or re-check the API key, then try again.",
+    check_permissions: "Check that this key can use the model, then try again.",
     check_billing: "Check provider billing or credits before retrying.",
-    check_quota: "The provider quota is exhausted; restore quota or choose another route.",
+    check_quota: "This model has run out of quota; wait, add quota, or choose another model.",
     wait_then_retry: "Wait for the provider rate limit to clear, then retry deliberately.",
     choose_model: "Choose a model that exists for this provider.",
     retry_destination: "Retry the affected destination; successful destinations remain unchanged.",
     reduce_destinations: "Reduce the number of destinations or retry only the affected destination.",
-    retry_or_choose_model: "Retry once, then choose another model if the response contract still fails.",
-    choose_provider: "Choose a supported provider route.",
-    retry_or_contact_owner: "Retry once. If it persists, inspect owner/server diagnostics using the correlation ID.",
+    retry_or_choose_model: "Try again once. If it keeps failing, switch model in step 2.",
+    choose_provider: "Choose a supported AI model.",
+    retry_or_contact_owner: "Try again once. If it keeps failing, switch model in step 2.",
   };
   return messages[action] || "";
 }

@@ -20,6 +20,7 @@ export default function SettingsPage() {
   const {
     accessToken,
     ownerKey,
+    misconfigured,
     setOwnerKey,
     syncOwnerSession,
     unlockOwnerSession,
@@ -50,7 +51,14 @@ export default function SettingsPage() {
   }
 
   function clearLocalLibrary() {
-    if (!window.confirm("Clear the local campaign library?")) return;
+    if (!accessToken) {
+      setMessage({
+        type: "warning",
+        text: "Unlock the owner session to clear the local library.",
+      });
+      return;
+    }
+    if (!window.confirm("This deletes saved campaigns in this browser and can't be undone. Export first if you need them.")) return;
     window.localStorage.removeItem(LIBRARY_KEY);
   }
 
@@ -68,6 +76,7 @@ export default function SettingsPage() {
       )}
       <SettingsWorkspace
         ownerSessionActive={Boolean(accessToken)}
+        misconfigured={misconfigured}
         ownerKey={ownerKey}
         busy={busy}
         onOwnerKeyChange={setOwnerKey}

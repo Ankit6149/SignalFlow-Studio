@@ -30,6 +30,8 @@ test("Library renders the browser transfer application as a real product surface
   assert.match(libraryWorkspace, /import PortableTransferPanel from "\.\/PortableTransferPanel"/);
   assert.match(libraryWorkspace, /<PortableTransferPanel/);
   assert.match(libraryWorkspace, /campaigns=\{campaigns\}/);
+  assert.ok(libraryWorkspace.indexOf("empty-library") < libraryWorkspace.indexOf("<PortableTransferPanel"));
+  assert.ok(libraryWorkspace.indexOf("library-grid") < libraryWorkspace.indexOf("<PortableTransferPanel"));
 });
 
 test("portable transfer UI exposes safe backup restore conflicts cancellation resume and rollback", () => {
@@ -48,7 +50,7 @@ test("portable transfer UI exposes safe backup restore conflicts cancellation re
   assert.match(component, /Confirm restore rollback/);
   assert.match(component, /role="alert"/);
   assert.match(component, /aria-live="polite"/);
-  assert.match(component, /Personal Alpha currently restores backups into this browser library/);
+  assert.match(component, /This version of SignalFlow restores into this browser's library/);
   assert.match(component, /SignalFlow checks the file for compatibility, safety, completeness, and conflicts/);
   assert.doesNotMatch(component, /cloud database is available|sync enabled|uploaded automatically/i);
 });
@@ -150,7 +152,9 @@ test("public structured metadata matches the current Content OS without false pu
     assert.ok(serialized.includes(claim), `static structured data should include current claim: ${claim}`);
   }
 
-  assert.match(serialized, /publication is kept separate from preparation until the external outcome is confirmed/i);
+  assert.match(serialized, /SignalFlow does not publish today; you copy the exact approved text and post it yourself/i);
+  assert.ok(layout.includes("Connect verified GitHub repositories with bounded exact-revision context (in owner acceptance)"), "layout metadata should qualify the GP2 claim");
+  assert.ok(serialized.includes("Connect verified GitHub repositories with bounded exact-revision context (in owner acceptance)"), "static structured data should qualify the GP2 claim");
   assert.doesNotMatch(
     serialized,
     /Publish through configured LinkedIn, X, and Reddit|current SignalFlow Studio turns manual source context into editable destination drafts/i,

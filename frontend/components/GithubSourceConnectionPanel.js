@@ -19,6 +19,7 @@ async function readJson(response) {
     const error = new Error(body?.error || body?.code || `request_failed_${response.status}`);
     error.code = body?.code || body?.error || `request_failed_${response.status}`;
     error.status = response.status;
+    error.missing = Array.isArray(body?.missing) ? body.missing : [];
     throw error;
   }
   return body;
@@ -46,7 +47,7 @@ function friendlyError(error) {
   if (code === "inference_route_unavailable") return "The repository is connected and evidence is ready, but no permitted project-understanding model route is configured yet.";
   if (code.startsWith("project_context_") || code.startsWith("inference_")) return "The repository remains connected, but project understanding could not finish right now. You can retry without reconnecting GitHub.";
   if (code.startsWith("github_app_http_") || code.startsWith("github_repository_http_")) return "GitHub could not verify or read the repository right now. The existing connection was not changed.";
-  return "SignalFlow could not complete that GitHub connection action.";
+  return "SignalFlow could not complete that GitHub connection action. Try again, or restart installation from the Connect GitHub button.";
 }
 
 function statusTone(status) {
@@ -76,6 +77,7 @@ export default function GithubSourceConnectionPanel() {
   const [bootstrapOutcome, setBootstrapOutcome] = useState(null);
   const [ownerKey, setOwnerKey] = useState("");
   const [showOwnerKey, setShowOwnerKey] = useState(false);
+  const [missingPrerequisites, setMissingPrerequisites] = useState([]);
 
   const activeCount = useMemo(
     () => connections.filter((item) => item.status === "active").length,
@@ -120,6 +122,7 @@ export default function GithubSourceConnectionPanel() {
       const response = await fetch("/api/sources/github/connect", { cache: "no-store" });
       const body = await readJson(response);
       setConfigured(Boolean(body.configured));
+      setMissingPrerequisites(Array.isArray(body.missing) ? body.missing : []);
       setConnections(Array.isArray(body.connections) ? body.connections : []);
       if (!body.configured) {
         setMessage({ tone: "attention", text: "GitHub source automation needs its hosted manifest prerequisites before it can be connected." });
@@ -127,10 +130,18 @@ export default function GithubSourceConnectionPanel() {
         setMessage(null);
       }
     } catch (error) {
-      setConfigured(error?.status === 401 ? "locked" : false);
+      if (error?.code === "github_app_unconfigured") {
+        setConfigured(false);
+        setMissingPrerequisites(Array.isArray(error.missing) ? error.missing : []);
+        setConnections([]);
+        setMessage({ tone: "attention", text: "GitHub source automation needs its hosted manifest prerequisites before it can be connected." });
+        return;
+      }
+      setConfigured(error?.status === 401 ? "locked" : "check_failed");
+      setMissingPrerequisites([]);
       setConnections([]);
       if (error?.status === 401) setMessage(null);
-      else setMessage({ tone: "attention", text: friendlyError(error) });
+      else setMessage({ tone: "attention", text: "Couldn't check GitHub connection status — try Recheck." });
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -393,7 +404,7 @@ export default function GithubSourceConnectionPanel() {
       <div className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>GitHub source</p>
-          <h2 id="github-source-title">Connect shipped work to SignalFlow.</h2>
+          <p className={styles.panelTitle} id="github-source-title">Connect shipped work to SignalFlow.</p>
           <p>Set this up once. SignalFlow can then notice meaningful repository events, build bounded project understanding, and bring only worthwhile editorial decisions back to you.</p>
         </div>
         <div className={styles.headingActions}>
@@ -445,6 +456,7 @@ export default function GithubSourceConnectionPanel() {
             <span className={styles.actionKicker}>Step 1 · Private workspace</span>
             <strong>Unlock here. You should not have to leave this page.</strong>
             <p>The owner key is required before SignalFlow can create or change source connections. This form exchanges it for the existing secure owner session; the key is not written to local storage by this panel.</p>
+            <p>{"This key was set by whoever deployed this SignalFlow instance (the SIGNALFLOW_ACCESS_KEY deployment secret). It is not your GitHub password or a model API key, and it cannot be recovered or reset here. If you did not deploy this instance, ask its owner; if you did, check your hosting provider's environment settings."}</p>
           </div>
           <form className={styles.unlockForm} onSubmit={unlockOwnerSession}>
             <label htmlFor="github-owner-key">Owner access key</label>
@@ -468,12 +480,33 @@ export default function GithubSourceConnectionPanel() {
             <small>Never paste this key into chat, GitHub, or a third-party form.</small>
           </form>
         </div>
+      ) : configured === "check_failed" ? (
+        <div className={styles.actionCard} data-step="check-failed">
+          <div className={styles.actionCopy}>
+            <span className={styles.actionKicker}>Connection check</span>
+            <strong>Couldn&apos;t check GitHub connection status — try Recheck.</strong>
+            <p>This may be a temporary failure. It does not mean GitHub installation is unconfigured on this deployment.</p>
+          </div>
+          <div className={styles.blockedAction}>
+            <button type="button" className={styles.secondaryButton} onClick={() => void refresh()}>Recheck</button>
+          </div>
+        </div>
       ) : configured === false ? (
         <div className={styles.actionCard} data-step="blocked">
           <div className={styles.actionCopy}>
             <span className={styles.actionKicker}>Hosted setup</span>
             <strong>GitHub installation is not available on this deployment yet.</strong>
             <p>SignalFlow creates its private GitHub App through GitHub's secure manifest flow. You do not need to pre-create or paste App, OAuth, or webhook secrets. The hosted database, canonical origin, owner signing authority, and encrypted credential vault must be healthy first.</p>
+            {missingPrerequisites.length > 0 && (
+              <>
+                <p>Missing deployment prerequisites:</p>
+                <ul>
+                  {missingPrerequisites.map((item) => (
+                    <li key={String(item)}><code>{String(item)}</code></li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
           <div className={styles.blockedAction}>
             <span>No browser action can fix this state.</span>

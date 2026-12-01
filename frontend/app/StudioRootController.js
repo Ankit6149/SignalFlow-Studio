@@ -148,6 +148,7 @@ export default function StudioRootController() {
   } = useProviderRouteController({ form, setForm });
   const {
     connections,
+    connectionsError,
     accessToken,
     syncOwnerSession,
     refreshConnections,
@@ -300,6 +301,8 @@ export default function StudioRootController() {
     publishCurrentPost,
   } = useCampaignPublishingController({
     connections,
+    connectionsError,
+    accessToken,
     campaignFreshness,
     activeChannel,
     activeMeta,
@@ -441,7 +444,7 @@ export default function StudioRootController() {
   return (
     <WorkspaceShell
       activeItem="create"
-      statusLabel={providerReadiness.ready ? `${provider.label} ready` : "Model setup needed"}
+      statusLabel={providerStatusLoading ? "Checking model…" : providerReadiness.ready ? `${provider.label} ready` : "Model setup needed"}
       statusTone={providerReadiness.ready ? "ready" : "attention"}
     >
 
@@ -474,9 +477,9 @@ export default function StudioRootController() {
               </h1>
               <p>
                 {stage === "source"
-                  ? "Bring the facts, proof, links, repository, and files. Keep this first step focused on product truth."
+                  ? "Turn one update into a ready-to-post draft for each platform. Start with what happened — you'll choose platforms and review every draft before anything is copied or posted."
                   : stage === "destinations"
-                    ? "Choose only the formats you need, then select the model route that will shape them."
+                    ? "Choose only the formats you need, then select the AI model that will shape them."
                     : "Edit the words, watch platform guidance, then publish or export deliberately."}
               </p>
             </div>
@@ -502,10 +505,11 @@ export default function StudioRootController() {
               className={stage === "destinations" ? "is-active" : stage === "review" ? "is-complete" : ""}
               onClick={() => navigateStudioFlow("destinations")}
               disabled={!sourceCanProceed}
+              aria-describedby={!sourceCanProceed ? "source-proceed-reason" : undefined}
               aria-current={stage === "destinations" ? "step" : undefined}
             >
               <span className="studio-flow__index">02</span>
-              <span><strong>Destinations & model</strong><small>Choose formats and generation route</small></span>
+              <span><strong>Destinations & model</strong><small>Choose formats and AI model</small></span>
             </button>
             <button
               type="button"
@@ -515,7 +519,7 @@ export default function StudioRootController() {
               aria-current={stage === "review" ? "step" : undefined}
             >
               <span className="studio-flow__index">03</span>
-              <span><strong>Review</strong><small>Shape and route every draft</small></span>
+              <span><strong>Review</strong><small>Shape every draft</small></span>
             </button>
           </nav>
 
@@ -529,6 +533,7 @@ export default function StudioRootController() {
               files={files}
               sourceArtifactSummary={sourceArtifactSummary}
               sourceHealth={sourceHealth}
+              sourceCanProceed={sourceCanProceed}
               onRemoveFile={removeFile}
             />
 
@@ -652,7 +657,7 @@ export default function StudioRootController() {
                 </>
               ) : (
                 <>
-                  <span>{sourceSignals} source signal{sourceSignals === 1 ? "" : "s"}</span>
+                  <span>{sourceSignals} thing{sourceSignals === 1 ? "" : "s"} to write from</span>
                   <i />
                   <span>{channels.length} destinations</span>
                   <i />
@@ -686,6 +691,7 @@ export default function StudioRootController() {
                   className="button button--champagne button--premium"
                   onClick={() => navigateStudioFlow("destinations")}
                   disabled={!sourceCanProceed}
+                  aria-describedby={!sourceCanProceed ? "source-proceed-reason" : undefined}
                 >
                   Continue to destinations <ArrowIcon />
                 </button>

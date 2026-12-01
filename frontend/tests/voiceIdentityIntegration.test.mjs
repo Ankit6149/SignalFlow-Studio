@@ -17,7 +17,7 @@ test("Voice is a real shared-shell route and not a compatibility tone dropdown",
   assert.match(ui, /activeItem="voice"/);
   assert.match(ui, /Teach SignalFlow what should remain recognizably you/);
   assert.match(ui, /Desired perception|PERCEPTION/);
-  assert.match(ui, /BOUNDARIES/);
+  assert.match(ui, /Boundaries/);
   assert.doesNotMatch(ui, /founder-style|tone preset.*select/i);
 });
 

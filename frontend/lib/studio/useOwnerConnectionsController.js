@@ -16,15 +16,19 @@ export function useOwnerConnectionsController({
 }) {
   const [connections, setConnections] = useState({});
   const [connectionsLoading, setConnectionsLoading] = useState(false);
+  const [connectionsError, setConnectionsError] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [ownerKey, setOwnerKey] = useState("");
+  const [misconfigured, setMisconfigured] = useState(false);
 
   async function syncOwnerSession() {
     try {
       const { data } = await getOwnerApiSession();
+      setMisconfigured(Boolean(data.misconfigured));
       setAccessToken(data.authenticated ? "cookie-session" : "");
     } catch {
       setAccessToken("");
+      setMisconfigured(false);
     }
   }
 
@@ -32,10 +36,27 @@ export function useOwnerConnectionsController({
     setConnectionsLoading(true);
     try {
       const { response, data } = await getSocialConnectionStatus();
-      if (!response.ok) throw new Error("Owner access is required to inspect official connectors.");
+      if (!response.ok) {
+        const error = new Error("Owner access is required to inspect official connectors.");
+        error.status = response.status;
+        throw error;
+      }
       setConnections(data.platforms || {});
-    } catch {
+      setConnectionsError("");
+    } catch (error) {
       setConnections({});
+      setConnectionsError(error?.status === 401 ? "locked" : "failed");
+      if (error?.status === 401) {
+        setMessage({
+          type: "warning",
+          text: "Connector status is hidden while the owner session is locked. Unlock the owner session, then refresh status.",
+        });
+      } else {
+        setMessage({
+          type: "error",
+          text: "SignalFlow could not check connector status right now. Try Refresh status again.",
+        });
+      }
     } finally {
       setConnectionsLoading(false);
     }
@@ -76,7 +97,16 @@ export function useOwnerConnectionsController({
     setMessage(null);
     try {
       const { response, data } = await unlockOwnerApiSession(ownerKey);
-      if (!response.ok) throw new Error(data.error || "The owner key was not accepted.");
+      if (!response.ok) {
+        if (response.status === 503 || data.code === "owner_access_unconfigured") {
+          setMisconfigured(true);
+        }
+        throw new Error(
+          response.status === 401
+            ? "That owner key was not accepted. Check the private workspace key and try again."
+            : data.error || "The owner key was not accepted.",
+        );
+      }
       setAccessToken(data.authenticated ? "cookie-session" : "");
       setOwnerKey("");
       setMessage({
@@ -94,14 +124,17 @@ export function useOwnerConnectionsController({
     await lockOwnerApiSession().catch(() => null);
     setAccessToken("");
     setConnections({});
+    setConnectionsError("locked");
     setMessage({ type: "success", text: "Owner session closed." });
   }
 
   return {
     connections,
+    connectionsError,
     connectionsLoading,
     accessToken,
     ownerKey,
+    misconfigured,
     setOwnerKey,
     syncOwnerSession,
     refreshConnections,

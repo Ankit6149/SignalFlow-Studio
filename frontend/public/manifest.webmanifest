@@ -1,20 +1,83 @@
 {
   "name": "SignalFlow Studio",
   "short_name": "SignalFlow",
-  "description": "An approval-first content operating system in progress, with a usable manual Studio today and broader automation added transparently over time.",
-  "start_url": "/",
+  "id": "/today",
+  "description": "Capture a Signal, approve LinkedIn and X drafts in your voice, then copy and post them yourself. Nothing is copyable until you approve it.",
+  "lang": "en",
+  "start_url": "/today",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f3efe5",
+  "background_color": "#fafaf9",
   "theme_color": "#11110f",
   "orientation": "any",
   "categories": ["business", "productivity", "social"],
   "icons": [
     {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Review decisions",
+      "short_name": "Review",
+      "url": "/today",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Capture a Signal",
+      "short_name": "Capture",
+      "url": "/signals",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Create a campaign",
+      "short_name": "Create",
+      "url": "/studio",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/landing-wide.png",
+      "sizes": "1280x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "SignalFlow turns one thing you learned into LinkedIn and X drafts you approve first"
+    },
+    {
+      "src": "/screenshots/signals-wide.png",
+      "sizes": "1280x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Capture what happened, with a worked example to start from"
+    },
+    {
+      "src": "/screenshots/library-wide.png",
+      "sizes": "1280x900",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Saved campaigns stay in your browser library"
     }
   ]
 }

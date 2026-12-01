@@ -82,10 +82,12 @@ Planned ≠ coded ≠ merged ≠ deployed ≠ accepted.
 - [PRODUCT_GRADE_OPEN_SOURCE.md](./PRODUCT_GRADE_OPEN_SOURCE.md)
 - [SAAS_LIMITS_AND_ABUSE_PREVENTION.md](./SAAS_LIMITS_AND_ABUSE_PREVENTION.md)
 - [DISCOVERABILITY.md](./DISCOVERABILITY.md)
+- [LAUNCH_KIT.md](./LAUNCH_KIT.md) — GP1-only demo script and manual channel drafts; claims defer to CURRENT_EXECUTION_STATE and CAPABILITY_MATRIX.
 
 ## Acceptance evidence
 
 - [acceptance/](./acceptance/) contains bounded acceptance artifacts. Treat those artifacts as evidence for the exact scope they verify, not as proof of unrelated capabilities.
+- [GP2_ACCEPTANCE_RUNBOOK.md](./GP2_ACCEPTANCE_RUNBOOK.md) — operator sequence for the live GP2 Gate-C run; evidence belongs in the GP2 acceptance ledger, and status stays owned by CURRENT_EXECUTION_STATE.
 
 ## Historical pointers
 

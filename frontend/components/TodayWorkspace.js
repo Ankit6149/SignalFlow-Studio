@@ -37,17 +37,17 @@ function originLabel(item) {
 }
 
 function sourceLabel(item) {
-  return item.origin === "hosted" ? "Connected source" : "Direct create";
+  return item.origin === "hosted" ? "Connected source" : "Created here";
 }
 
 function hostedUnavailableText(error) {
   if (error?.status === 401 || error?.code === "owner_session_required") {
-    return "Connected-source review decisions are locked until the owner session is unlocked. Direct-create decisions below remain usable.";
+    return "Work from your connected sources is locked. Unlock above to see it — anything saved in this browser still works below.";
   }
   if (error?.code === "owner_access_unconfigured") {
-    return "Connected-source review decisions are unavailable because this hosted deployment is missing its owner access lock.";
+    return "Connected sources are not set up on this deployment yet. Work saved in this browser still works below.";
   }
-  return "Connected-source review decisions are temporarily unavailable. Direct-create decisions below remain usable, and Today will not claim all clear until the hosted source is readable.";
+  return "Work from your connected sources could not load right now, so this list may be incomplete — Today will not claim all clear until it can check. Work saved in this browser still works below.";
 }
 
 function ReviewState({ item }) {
@@ -112,14 +112,14 @@ function TodayWorkStateSection({ items, label, description, tone, onRetry, busyI
   );
 }
 
-function TodayComingUpSection({ items }) {
+function TodayComingUpSection({ items, onCopy }) {
   if (!items.length) return null;
   return (
     <section className={styles.comingUpSection} aria-label="coming up">
       <div className={styles.queueHeader}>
         <div>
-          <span>COMING UP</span>
-          <p>Approved exact destination revisions that are editorially ready for a future schedule or publication step. Durable scheduling is not enabled yet, so no date is implied.</p>
+          <span>Coming up</span>
+          <p>Approved drafts, ready to post. Scheduling is not automated yet — copy the exact approved text and post it yourself.</p>
         </div>
         <small>{items.length} piece{items.length === 1 ? "" : "s"}</small>
       </div>
@@ -127,8 +127,8 @@ function TodayComingUpSection({ items }) {
         {items.map((item) => (
           <article className={styles.comingUpCard} key={item.comingUpId}>
             <div className={styles.comingUpMeta}>
-              <span>APPROVED</span>
-              <span>NOT SCHEDULED</span>
+              <span>Approved</span>
+              <span>Not scheduled</span>
               <span>{sourceLabel(item)}</span>
             </div>
             <div className={styles.comingUpCopy}>
@@ -136,7 +136,7 @@ function TodayComingUpSection({ items }) {
               <p>{item.canonicalIntent || item.purpose}</p>
               <div className={styles.comingUpDestinations}>
                 {item.destinations.map((destination) => (
-                  <span key={destination.platformVariantId}>{destinationLabel(destination.destination)} · exact revision approved</span>
+                  <span key={destination.platformVariantId}>{destinationLabel(destination.destination)} · exact revision approved{(destination.content || destination.segments?.length) ? <button type="button" onClick={() => onCopy?.(destination)}>Copy {destinationLabel(destination.destination)} text</button> : null}</span>
                 ))}
               </div>
             </div>
@@ -276,6 +276,20 @@ export default function TodayWorkspace() {
     }
   }
 
+  async function copyExactText(source) {
+    const text = source.segments?.length ? source.segments.join("\n\n") : String(source.content || "");
+    if (!text.trim()) {
+      setMessage({ type: "error", text: "There is no text to copy for this draft yet." });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage({ type: "success", text: `Copied the exact ${destinationLabel(source.destination)} text. Paste it where you post — SignalFlow has not published it.` });
+    } catch {
+      setMessage({ type: "error", text: "Copy did not work in this browser. Select the draft text and copy it manually." });
+    }
+  }
+
   async function approve(item) {
     const mediaState = mediaPreviewStates[item.decisionId];
     if (item.mediaBindings?.length && !mediaState?.ready) {
@@ -295,7 +309,7 @@ export default function TodayWorkspace() {
       action,
       item.mediaBindings?.length
         ? `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved as this exact text + media combination.`
-        : `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved exactly.`,
+        : `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved exactly. Find it under Coming up to copy and post it.`,
     );
   }
 
@@ -370,32 +384,39 @@ export default function TodayWorkspace() {
   const attentionWork = workState.filter((item) => item.priority === "attention");
   const progressWork = workState.filter((item) => item.priority !== "attention");
   const inboxLoading = localDecisionStatus === "loading" || hostedDecisionStatus === "loading" || opportunityCount === null;
+  const hostedLocked = hostedDecisionStatus === "error"
+    && (hostedDecisionError?.status === 401 || hostedDecisionError?.code === "owner_session_required");
   const allClear = !inboxLoading
     && localDecisionStatus === "ready"
     && hostedDecisionStatus === "ready"
     && decisions.length === 0
     && workState.length === 0
     && opportunityCount === 0;
+  const showCaptureStarter = !inboxLoading && !allClear
+    && localDecisionStatus === "ready"
+    && decisions.length === 0
+    && workState.length === 0
+    && (opportunityCount === 0 || (hostedLocked && opportunityCount < 0));
 
   return (
-    <WorkspaceShell activeItem="today" statusLabel="Decision inbox · Personal Alpha" statusTone="ready">
+    <WorkspaceShell activeItem="today" statusLabel="Decision inbox, Personal Alpha" statusTone="ready">
       <main className={styles.page} id="workspace-content">
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>TODAY · YOUR JUDGMENT</p>
+            <p className={styles.eyebrow}>Today</p>
             <h1>Only the decisions that need you.</h1>
             <p>SignalFlow keeps the working context, planning, revisions and checks underneath. This surface asks for the final judgment.</p>
           </div>
           <Link className={styles.planLink} href="/plan">Advanced planning</Link>
         </header>
 
-        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
-        {hostedDecisionStatus === "error" && (
-          <div className={`${styles.message} ${styles.message_error}`} role="status">{hostedUnavailableText(hostedDecisionError)}</div>
+        {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
+        {hostedDecisionStatus === "error" && !hostedLocked && (
+          <div className={`${styles.message} ${styles.message_error}`} role="alert">{hostedUnavailableText(hostedDecisionError)}</div>
         )}
 
         {inboxLoading && (
-          <section className={styles.loading} aria-live="polite">Reconstructing what needs your judgment…</section>
+          <section className={styles.loading} aria-live="polite">Checking what needs your judgment…</section>
         )}
 
         {!inboxLoading && (
@@ -446,7 +467,7 @@ export default function TodayWorkspace() {
                   </div>
 
                   <div className={styles.contextLine}>
-                    <span>WHY THIS NEEDS YOU</span>
+                    <span>Why this needs you</span>
                     <p>{item.why}</p>
                   </div>
 
@@ -476,6 +497,7 @@ export default function TodayWorkspace() {
                         <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} onClick={() => approve(item)} disabled={busy || blocked || mediaApprovalBlocked}>{blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve"}</button>
                         <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={busy}>Request change</button>
                         <button type="button" className={styles.quietAction} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={busy}>Reject</button>
+                        <button type="button" className={styles.quietAction} onClick={() => copyExactText(item)} disabled={busy}>Copy text</button>
                       </div>
                     </div>
                   )}
@@ -524,11 +546,20 @@ export default function TodayWorkspace() {
           />
         )}
 
-        {!inboxLoading && <TodayComingUpSection items={comingUp} />}
+        {!inboxLoading && <TodayComingUpSection items={comingUp} onCopy={copyExactText} />}
+
+        {showCaptureStarter && (
+          <section className={styles.empty}>
+            <span>Start here</span>
+            <h2>Capture your first Signal.</h2>
+            <p>Write down one thing that happened in your work. SignalFlow will decide whether it is worth saying, draft it in your voice, and bring the exact text back here for your approval.</p>
+            <div><Link href="/signals">Capture a Signal</Link><Link href="/voice">Set your voice</Link></div>
+          </section>
+        )}
 
         {!inboxLoading && allClear && (
           <section className={styles.empty}>
-            <span>ALL CLEAR</span>
+            <span>All clear</span>
             <h2>Nothing needs your judgment.</h2>
             <p>No ranked opportunity, production exception, or reviewed draft currently needs your decision. You can keep working instead of watching a dashboard.</p>
             <div><Link href="/signals">Capture a signal</Link><Link href="/plan">Open Plan</Link></div>

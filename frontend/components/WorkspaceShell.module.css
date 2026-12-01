@@ -1,15 +1,15 @@
 .shell {
-  --ink: #181714;
-  --ink-soft: #4b4944;
-  --muted: #7b776f;
-  --faint: #a49f95;
-  --canvas: #f4f1ea;
-  --paper: #fcfbf8;
+  --ink: #16181d;
+  --ink-soft: #3e434b;
+  --muted: #565d66;
+  --faint: #7c828a;
+  --canvas: #fafaf9;
+  --paper: #ffffff;
   --paper-strong: #ffffff;
-  --line: #ded9cf;
-  --line-soft: #e9e5dd;
-  --champagne: #c9ad6b;
-  --champagne-soft: #eee3c6;
+  --line: #e2e4e1;
+  --line-soft: #ebedea;
+  --champagne: #9a7b24;
+  --champagne-soft: #f0dfb4;
   --success: #557564;
   width: 100%;
   height: 100dvh;
@@ -46,7 +46,7 @@
   flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--line);
-  background: #f8f6f1;
+  background: #f4f5f4;
   color: var(--ink);
 }
 .railTop { padding: .1rem .45rem 1.15rem; border-bottom: 1px solid var(--line-soft); }
@@ -127,7 +127,7 @@
   backdrop-filter: blur(14px);
 }
 .flowTitle { display: grid; gap: .12rem; }
-.flowTitle span { color: var(--ink); font-family: "Playfair Display", Georgia, serif; font-size: 1.02rem; font-weight: 500; letter-spacing: -.02em; }
+.flowTitle span { color: var(--ink); font-family: "DM Sans", system-ui, sans-serif; font-size: 1.02rem; font-weight: 600; letter-spacing: -.02em; }
 .flowTitle small { color: var(--faint); font-size: .56rem; }
 .flowSteps { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: stretch; border-left: 1px solid var(--line-soft); }
 .flowStep {
@@ -146,7 +146,7 @@
   font-weight: 630;
 }
 .flowStep b { color: #b3ada3; font-size: .5rem; font-weight: 820; letter-spacing: .08em; }
-.flowStep small { color: #b7b1a6; font-size: .43rem; letter-spacing: .08em; text-transform: uppercase; }
+.flowStep small { color: var(--muted); font-size: .62rem; letter-spacing: 0; text-transform: none; }
 .flowStep:hover { background: rgba(255,255,255,.58); color: var(--ink); }
 .flowStepActive { color: var(--ink); background: #fff; }
 .flowStepActive::after { content: ""; position: absolute; left: .85rem; right: .85rem; bottom: 0; height: 2px; background: var(--champagne); }
@@ -167,13 +167,13 @@
 .workspaceCanvas strong { font-family: inherit; }
 .workspaceCanvas h1,
 .workspaceCanvas h2[data-editorial="true"],
-.workspaceCanvas .editorialHeading { font-family: "Playfair Display", Georgia, serif; }
+.workspaceCanvas .editorialHeading { font-family: "DM Sans", system-ui, sans-serif; }
 .workspaceCanvas h1 {
-  font-family: "Playfair Display", Georgia, serif !important;
+  font-family: "DM Sans", system-ui, sans-serif !important;
   font-size: clamp(2.15rem, 3.7vw, 3.85rem) !important;
   line-height: 1 !important;
   letter-spacing: -.035em !important;
-  font-weight: 500 !important;
+  font-weight: 600 !important;
 }
 .workspaceCanvas p { line-height: 1.58; }
 .workspaceCanvas button,
@@ -181,7 +181,7 @@
 .workspaceCanvas textarea,
 .workspaceCanvas select { font-family: "DM Sans", system-ui, sans-serif; }
 .mobileHeader, .backdrop { display: none; }
-.shell button:focus-visible, .shell a:focus-visible, .shell input:focus-visible, .shell select:focus-visible, .shell textarea:focus-visible { outline: 2px solid rgba(201,173,107,.68); outline-offset: 2px; }
+.shell button:focus-visible, .shell a:focus-visible, .shell input:focus-visible, .shell select:focus-visible, .shell textarea:focus-visible { outline: 2px solid #7a611c; outline-offset: 2px; }
 
 @media (max-width: 1100px) and (min-width: 981px) {
   .shell { grid-template-columns: 13.6rem minmax(0, 1fr); }
@@ -247,6 +247,19 @@
   .flowStep small { display: none; }
   .workspaceCanvas h1 { font-size: clamp(1.9rem, 10vw, 2.8rem) !important; }
 }
+
+.advancedDiagnostics { margin: 0 0 clamp(1.4rem, 3vw, 2.4rem); }
+.advancedDiagnostics > summary {
+  width: min(calc(100% - (2 * var(--sf-page-gutter-wide, 2rem))), var(--sf-content-max, 88rem));
+  margin: 0 auto;
+  padding: .85rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: .82rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+.advancedDiagnostics > summary:focus-visible { outline: 2px solid var(--champagne); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .rail, .navItem { transition: none; }

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createBrowserContentSignalApplication } from "../lib/application/browserContentSignalApplication.mjs";
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
+import { GOLDEN_AUTOPILOT_STAGES } from "../lib/application/goldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication } from "../lib/application/browserTodayDecisionApplication.mjs";
 import { createBrowserContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
 import { createBrowserContentOpportunityRepository } from "../lib/infrastructure/contentOpportunityAdapters.mjs";
@@ -221,6 +222,32 @@ test("browser-local Golden Path autopilot prepares reviewed LinkedIn/X decisions
   assert.equal((await today.listDecisions()).length, 2, "Today should still project each exact reviewed revision once");
 });
 
+test("a strategy that restates a blocked phrase as a guardrail is not blocked by its own constraint", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const baseFetch = createInferenceFetch(calls);
+  const fetchImpl = async (url, options = {}) => {
+    const result = await baseFetch(url, options);
+    const body = JSON.parse(options.body || "{}");
+    if (body?.task?.taskType !== "narrative_strategy") return result;
+    const payload = JSON.parse(await result.text());
+    payload.output.boundaryConstraints = [
+      ...payload.output.boundaryConstraints,
+      "Never describe this as a revolutionary AI platform.",
+    ];
+    payload.output.factualConstraints = [
+      ...payload.output.factualConstraints,
+      "Do not call it a revolutionary AI platform or claim production scale.",
+    ];
+    return response(payload);
+  };
+  const { signal, autopilot } = await seedOwnerContext({ storage, fetchImpl });
+
+  const prepared = await autopilot.prepareSignal(signal.signalId);
+  assert.equal(prepared.status, "ready_for_judgment", "guardrail restatements must not substring-match the blocked phrase they forbid");
+  assert.equal(prepared.reviewedCount, 2);
+});
+
 test("autopilot surfaces missing Voice before strategy/generation work", async () => {
   const storage = createStorage();
   const calls = [];
@@ -239,6 +266,74 @@ test("autopilot surfaces missing Voice before strategy/generation work", async (
   assert.equal(result.status, "needs_voice");
   assert.equal(result.nextRoute, "/voice");
   assert.equal(calls.length, 1, "missing Voice should stop immediately after opportunity evaluation");
+});
+
+test("autopilot emits staged progress in order without extra inference on retry", async () => {
+  assert.deepEqual(GOLDEN_AUTOPILOT_STAGES, {
+    EVALUATING: "evaluating",
+    PLANNING: "planning",
+    WRITING: "writing",
+    CHECKING: "checking",
+  });
+  assert.equal(Object.isFrozen(GOLDEN_AUTOPILOT_STAGES), true);
+
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { signal, autopilot, getStorage } = await seedOwnerContext({ storage, fetchImpl });
+  const events = [];
+
+  const first = await autopilot.prepareSignal(signal.signalId, { onStage: (event) => events.push(event) });
+  assert.equal(first.status, "ready_for_judgment");
+  const dedupedStages = events.map((event) => event.stage).filter((stage, index, stages) => stage !== stages[index - 1]);
+  assert.deepEqual(dedupedStages, ["evaluating", "planning", "writing", "checking"]);
+  assert.ok(events.every((event) => Object.isFrozen(event)));
+  assert.ok(events.every((event) => Object.keys(event).every((key) => ["stage", "current", "total"].includes(key))));
+  assert.ok(events.every((event) => Object.values(GOLDEN_AUTOPILOT_STAGES).includes(event.stage)));
+  assert.ok(events.some((event) => event.stage === "checking" && event.total === 2 && [1, 2].includes(event.current)));
+  assert.equal(calls.length, 8);
+
+  const firstInferenceCount = calls.length;
+  const reopenedAutopilot = createBrowserGoldenPathAutopilotApplication({ getStorage, fetchImpl });
+  const second = await reopenedAutopilot.prepareSignal(signal.signalId, { onStage: (event) => events.push(event) });
+  assert.equal(second.status, "ready_for_judgment");
+  assert.equal(calls.length, firstInferenceCount, "retry should add 0 inference calls");
+});
+
+test("autopilot emits only evaluating before the Voice gate stops preparation", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const getStorage = () => storage;
+  const signals = createBrowserContentSignalApplication({ getStorage, validateCanonicalReferences: false });
+  const signal = await signals.createManualSignal({
+    headline: "A useful architecture lesson",
+    summary: "This is enough evidence for opportunity evaluation, but no Voice profile has been configured yet.",
+    signalKind: "lesson",
+    privacyClassification: "workspace_private",
+  });
+  const autopilot = createBrowserGoldenPathAutopilotApplication({ getStorage, fetchImpl });
+  const stages = [];
+
+  const result = await autopilot.prepareSignal(signal.signalId, { onStage: (event) => stages.push(event.stage) });
+  assert.equal(result.status, "needs_voice");
+  assert.equal(result.nextRoute, "/voice");
+  assert.deepEqual(stages, ["evaluating"]);
+  assert.equal(calls.length, 1);
+});
+
+test("a throwing onStage observer does not change the autopilot outcome", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { signal, autopilot } = await seedOwnerContext({ storage, fetchImpl });
+
+  const result = await autopilot.prepareSignal(signal.signalId, {
+    onStage: () => { throw new Error("observer failed"); },
+  });
+  assert.equal(result.status, "ready_for_judgment");
+  assert.equal(result.reviewedCount, 2);
+  assert.equal(calls.length, 8);
 });
 
 test("autopilot reports privacy denial without advancing the story", async () => {

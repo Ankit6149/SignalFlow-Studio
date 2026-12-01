@@ -44,7 +44,7 @@ export default function ConnectionsWorkspace({
           </p>
           <h1>Every destination has a clear next step.</h1>
           <p>
-            Official connectors publish only after approval. Manual destinations stay useful with a
+            GitHub above feeds work in; these destinations are where approved words go out. Official connectors publish only after approval. Manual destinations stay useful with a
             copy, export, and open-platform path.
           </p>
         </div>
@@ -63,10 +63,17 @@ export default function ConnectionsWorkspace({
           <span>Export-ready destinations</span>
         </div>
         <div>
-          <strong>100%</strong>
-          <span>Review before action</span>
+          <strong>Review</strong>
+          <span>Approval before publishing</span>
         </div>
       </section>
+
+      {!ownerSessionActive && (
+        <section className="connector-unlock-cta" aria-label="Unlock owner session">
+          <p>Connector status and Connect buttons stay hidden while the owner session is locked.</p>
+          <a className="button button--dark" href="/settings">Unlock owner session</a>
+        </section>
+      )}
 
       <section className="connector-readiness" aria-labelledby="connector-readiness-title">
         <div className="connector-readiness__heading">
@@ -75,6 +82,9 @@ export default function ConnectionsWorkspace({
             <p>Implementation, deployment credentials, account authorization, and live post verification are separate gates.</p>
           </div>
         </div>
+        {!inspected ? (
+          <p className="connector-readiness__locked">Unlock to see connector status.</p>
+        ) : (
         <div className="connector-readiness__grid">
           {officialConnectorIds.map((platformId) => {
             const status = connections[platformId] || {};
@@ -137,7 +147,7 @@ export default function ConnectionsWorkspace({
                   </li>
                   <li>Expiry: {!inspected ? "not inspected" : status.expiresAt ? formatDate(status.expiresAt) : "provider did not supply an expiry"}</li>
                   <li>Last verified: {!inspected ? "not inspected" : status.verifiedAt ? formatDate(status.verifiedAt) : "not verified"}</li>
-                  <li>Refresh token: {!inspected ? "not inspected" : status.hasRefreshToken ? "stored server-side" : "not available"}</li>
+                  <li>Refresh token: {!inspected ? "not inspected" : status.hasRefreshToken ? "stored encrypted in this browser (HTTP-only cookie)" : "not available"}</li>
                   <li>Live post verification: {status.readiness?.publishTest === "available_for_live_test" ? "still required" : "blocked until ready"}</li>
                   {status.callbackUrl && <li>Callback: <code>{status.callbackUrl}</code></li>}
                 </ul>
@@ -145,6 +155,7 @@ export default function ConnectionsWorkspace({
             );
           })}
         </div>
+        )}
       </section>
 
       <div className="connections-grid">
@@ -194,6 +205,30 @@ export default function ConnectionsWorkspace({
                   {official && <span>Official API</span>}
                 </div>
                 <p>{description}</p>
+                {ownerSessionActive && official && status && !status.configured && !status.manualOnly && (
+                  <div className="connection-card__setup">
+                    {(status.clientEnvKey || status.secretEnvKey) && (
+                      <p>
+                        Set {[status.clientEnvKey, status.secretEnvKey, ...(status.requiredEnvKeys || [])].filter(Boolean).map((envKey) => (
+                          <code key={envKey}>{envKey}</code>
+                        ))} in the deployment environment.
+                      </p>
+                    )}
+                    {status.callbackUrl && (
+                      <p>Register this callback URL: <code>{status.callbackUrl}</code></p>
+                    )}
+                    {Array.isArray(status.setupSteps) && status.setupSteps.length > 0 && (
+                      <ul>
+                        {status.setupSteps.map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {status.setupUrl && (
+                      <a href={status.setupUrl} target="_blank" rel="noreferrer">Open platform setup</a>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="connection-card__actions">
                 <span className={publishReady ? "status-tag status-tag--ready" : "status-tag"}>

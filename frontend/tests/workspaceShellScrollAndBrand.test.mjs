@@ -34,9 +34,9 @@ test("workspace branding uses the shared SignalFlow brand component", () => {
   assert.doesNotMatch(shell, /function Brand\s*\(/);
   assert.match(brand, /src="\/icon\.svg"/);
   assert.match(brand, /<strong>SignalFlow<\/strong>/);
-  assert.match(brand, /<small>STUDIO<\/small>/);
-  assert.match(brandCss, /\.glyph\{[^}]*width:2\.15rem;[^}]*height:2\.15rem;/);
-  assert.match(brandCss, /\.copy strong\{[^}]*font-family:"Manrope"/);
+  assert.match(brand, /<small>Studio<\/small>/);
+  assert.match(brandCss, /\.glyph\s*\{[^}]*width:\s*2\.15rem;[^}]*height:\s*2\.15rem;/);
+  assert.match(brandCss, /\.copy strong\s*\{[^}]*font-family:\s*"DM Sans"/);
 });
 
 test("workspace shell preserves the shared content-flow and focus primitives", () => {

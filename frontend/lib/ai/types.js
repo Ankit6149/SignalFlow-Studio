@@ -1,3 +1,14 @@
+import { isPublicHostedMode } from "../hostedMode.js";
+
+// DEFAULT_MODEL_NAME applies only to the configured default provider.
+// Applying it to every provider made OpenAI/Claude/etc. report (and call)
+// a Gemini model name whenever the default provider was Gemini.
+function defaultModelFor(providerId, fallback) {
+  const defaultProvider = String(process.env.DEFAULT_MODEL_PROVIDER || "").trim().toLowerCase();
+  const defaultModel = String(process.env.DEFAULT_MODEL_NAME || "").trim();
+  return defaultProvider === providerId && defaultModel ? defaultModel : fallback;
+}
+
 export const PROVIDERS = {
   prompt: {
     id: "prompt",
@@ -36,7 +47,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.OPENAI_API_KEY),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "gpt-4o-mini",
+    defaultModel: defaultModelFor("openai", "gpt-4o-mini"),
     requiredEnv: ["OPENAI_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -48,7 +59,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "claude-3-5-sonnet-20241022",
+    defaultModel: defaultModelFor("claude", "claude-3-5-sonnet-20241022"),
     requiredEnv: ["ANTHROPIC_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -60,7 +71,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.GEMINI_API_KEY),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "gemini-2.5-flash",
+    defaultModel: defaultModelFor("gemini", "gemini-2.5-flash"),
     requiredEnv: ["GEMINI_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -72,7 +83,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.GROQ_API_KEY),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "llama-3.1-8b-instant",
+    defaultModel: defaultModelFor("groq", "llama-3.1-8b-instant"),
     requiredEnv: ["GROQ_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -84,7 +95,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.OPENROUTER_API_KEY),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "google/gemma-3-27b-it:free",
+    defaultModel: defaultModelFor("openrouter", "google/gemma-3-27b-it:free"),
     requiredEnv: ["OPENROUTER_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -98,7 +109,7 @@ export const PROVIDERS = {
     isConfigured: () => Boolean(process.env.OLLAMA_BASE_URL) || (
       !process.env.VERCEL && process.env.SIGNALFLOW_PUBLIC_HOSTED !== "true"
     ),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "llama3",
+    defaultModel: defaultModelFor("ollama", "llama3"),
     requiredEnv: ["OLLAMA_BASE_URL"],
     canTest: true,
     supportsTemporaryKey: false
@@ -112,7 +123,7 @@ export const PROVIDERS = {
     isConfigured: () => Boolean(process.env.LMSTUDIO_BASE_URL) || (
       !process.env.VERCEL && process.env.SIGNALFLOW_PUBLIC_HOSTED !== "true"
     ),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "any",
+    defaultModel: defaultModelFor("lmstudio", "any"),
     requiredEnv: ["LMSTUDIO_BASE_URL"],
     canTest: true,
     supportsTemporaryKey: false
@@ -124,7 +135,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.CUSTOM_OPENAI_BASE_URL),
-    defaultModel: process.env.DEFAULT_MODEL_NAME || "custom-model",
+    defaultModel: defaultModelFor("custom", "custom-model"),
     requiredEnv: ["CUSTOM_OPENAI_BASE_URL", "CUSTOM_OPENAI_API_KEY"],
     canTest: true,
     supportsTemporaryKey: true
@@ -135,7 +146,10 @@ export function getProviderApiKey(providerKey, config = {}) {
   const temporaryKey = String(config.apiKey || "").trim();
   if (temporaryKey) return temporaryKey;
 
-  const publicHosted = process.env.SIGNALFLOW_PUBLIC_HOSTED === "true";
+  // An explicit allowServerKey=false (non-owner request) must never fall
+  // through to the owner's server credential, on any deployment profile.
+  if (config.allowServerKey === false) return "";
+  const publicHosted = isPublicHostedMode();
   if (publicHosted && !config.allowServerKey) return "";
 
   switch (providerKey) {

@@ -64,7 +64,7 @@ test("structured data is valid JSON and states current approval-first provider a
   assert.match(serialized, /approval-first content operating system/i);
   assert.match(serialized, /provider-neutral inference boundary/i);
   assert.match(serialized, /exact visible revision/i);
-  assert.match(serialized, /external outcome is confirmed/i);
+  assert.match(serialized, /SignalFlow does not publish today; you copy the exact approved text and post it yourself/i);
   assert.match(serialized, /GitHub source connections, ProjectContext, Signals, Opportunities/i);
   assert.doesNotMatch(serialized, /deterministic local template/i);
   assert.doesNotMatch(serialized, /Publish through configured LinkedIn, X, and Reddit/i);

@@ -105,7 +105,7 @@ export default function ReviewStage({
           </span>
           <strong>{projectName.trim() || "Untitled campaign"}</strong>
           <small>
-            Revision {revision} · {campaignStatus.approvedCount}/{channels.length} approved · {campaignStatus.editedCount} edited
+            Version {revision} · {campaignStatus.approvedCount}/{channels.length} approved · {campaignStatus.editedCount} edited
           </small>
         </div>
         <div className="campaign-status-strip__meta">
@@ -212,20 +212,20 @@ export default function ReviewStage({
       </div>
 
       <aside className="review-inspector" aria-label={`${activeMeta.label} draft guidance`}>
-        <div className="review-inspector__eyebrow">Channel intelligence</div>
+        <div className="review-inspector__eyebrow">About this platform</div>
         <h3>{activeMeta.label}</h3>
         <dl>
           <div><dt>Voice</dt><dd>{activeMeta.tone}</dd></div>
           <div>
-            <dt>Route</dt>
+            <dt>Posting</dt>
             <dd>
               {isCampaignStale
                 ? "Blocked until regeneration from the current source"
                 : canPublishCurrent
-                  ? "Connected official API"
+                  ? "Connected — can post directly"
                   : OFFICIAL_CONNECTORS.has(activeChannel)
-                    ? "Official connector available; manual handoff remains available"
-                    : "Review, copy, export, and open-platform handoff"}
+                    ? "You can connect this platform, or copy it yourself"
+                    : "Review, copy, and export — then post it yourself"}
             </dd>
           </div>
           <div>
@@ -239,16 +239,16 @@ export default function ReviewStage({
             </dd>
           </div>
           <div>
-            <dt>Campaign context</dt>
-            <dd>{sourceSignals} source signal{sourceSignals === 1 ? "" : "s"}, {fileCount} attached file{fileCount === 1 ? "" : "s"}</dd>
+            <dt>Written from</dt>
+            <dd>{sourceSignals} thing{sourceSignals === 1 ? "" : "s"} to write from, {fileCount} attached file{fileCount === 1 ? "" : "s"}</dd>
           </div>
           <div>
             <dt>Draft state</dt>
             <dd>{activeChannelStatus.label}{activeChannelStatus.isEdited && activeChannelStatus.isApproved ? " · edited and approved" : ""}</dd>
           </div>
           <div>
-            <dt>Generation run</dt>
-            <dd>{channelStates[activeChannel]?.generationRunId || generationRun?.generationRunId || "Not tracked"}</dd>
+
+
           </div>
         </dl>
 
@@ -269,20 +269,21 @@ export default function ReviewStage({
             <ul>
               {channelStates[activeChannel].issues.map((issue, index) => (
                 <li key={channelStates[activeChannel]?.issueCodes?.[index] || index}>
-                  {channelStates[activeChannel]?.issueCodes?.[index] && (
-                    <code>{channelStates[activeChannel].issueCodes[index]}</code>
-                  )}
+
+
+
                   <span>{issue}</span>
                 </li>
               ))}
             </ul>
             {channelStates[activeChannel]?.providerError && (
-              <p>
-                Recovery: {getProviderRecoveryMessage(channelStates[activeChannel].providerError) || "Retry deliberately or inspect provider diagnostics."}
-                {channelStates[activeChannel].providerError.correlationId
-                  ? ` Reference ${channelStates[activeChannel].providerError.correlationId}.`
-                  : ""}
-              </p>
+              <div>
+                {getProviderRecoveryMessage(channelStates[activeChannel].providerError) || "Try again once. If it keeps failing, switch model in step 2."}
+                {channelStates[activeChannel].providerError.correlationId ? (<details><summary>Details for support</summary><code>{channelStates[activeChannel].providerError.correlationId}</code></details>) : null}
+
+
+
+              </div>
             )}
           </div>
         )}
@@ -341,7 +342,7 @@ export default function ReviewStage({
                             ? "Unedited regeneration"
                             : "Full campaign version"}
                       </strong>
-                      <small>{formatDate(archive.createdAt)} · revision {archive.revision}</small>
+                      <small>{formatDate(archive.createdAt)} · version {archive.revision}</small>
                     </div>
                   </header>
                   <div className="version-history-item__actions">
@@ -402,7 +403,7 @@ export default function ReviewStage({
         >
           {!publishAvailability.ready
             ? channelStates[activeChannel]?.approved
-              ? "Handoff unavailable"
+              ? "Not ready to copy"
               : "Approve to continue"
             : activeMeta.openUrl
               ? `Copy & open ${activeMeta.label}`
@@ -440,14 +441,14 @@ export default function ReviewStage({
 
       {OFFICIAL_CONNECTORS.has(activeChannel) && !canPublishCurrent && (
         <button className="publishing-route-link" onClick={onConfigureConnector}>
-          Configure the official {activeMeta.label} connector
+          Connect {activeMeta.label} to post directly
           <ArrowIcon />
         </button>
       )}
 
       {warnings.length > 0 && (
         <details className="route-note">
-          <summary>Generation and integration notes ({warnings.length})</summary>
+          <summary>Notes from writing these drafts ({warnings.length})</summary>
           <ul>
             {warnings.map((warning, index) => (
               <li key={index}>{warning}</li>
@@ -459,7 +460,7 @@ export default function ReviewStage({
       <div className="export-row">
         <div>
           <strong>Take the full campaign with you</strong>
-          <span>Export every selected draft and the generation metadata.</span>
+          <span>Export every selected draft.</span>
         </div>
         <button
           onClick={onExportMarkdown}

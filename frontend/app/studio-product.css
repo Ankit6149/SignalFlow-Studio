@@ -1,5 +1,11 @@
 /* Studio product composition. Loaded after app-workspace.css as the final app product layer. */
 
+/* Theme: one sans family (body-prefixed to outrank older serif rules). */
+body .app-shell .model-route-panel h3 {
+  font-family: "DM Sans", system-ui, sans-serif;
+  font-weight: 600;
+}
+
 /*
  * Stage isolation is structural, not decorative. Inactive panels must leave
  * the layout, pointer flow, keyboard order, and accessibility tree entirely.

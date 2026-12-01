@@ -4,6 +4,8 @@ SignalFlow Studio is evolving into a **content operating system for people who w
 
 The intended experience is:
 
+> Target experience shown below. Shipping today: the GP1 capture → prepare → approve → copy loop for LinkedIn and X — see Current implemented foundation.
+
 ```text
 Work normally or tell SignalFlow directly what you want to create
     ↓
@@ -55,7 +57,7 @@ Implemented foundations include:
 - canonical Asset/SourceArtifact/AssetProcessing records;
 - versioned capability discovery at `/api/capabilities`;
 - MCP tools for capability/provider checks, source validation, hosted strategy, destination generate/retry/edit, review retrieval, trackable campaign work, cancellation, and deterministic export;
-- official connector code paths for LinkedIn, X, and Reddit where genuinely configured and verified.
+- official connector code paths for LinkedIn, X, and Reddit where genuinely configured and verified — code paths only; no production posting is accepted.
 
 ### Compatibility/manual Campaign invariants
 
@@ -83,6 +85,20 @@ Do not present these as finished production capabilities:
 Some underlying records, adapters, and bounded worker/capture foundations for later capabilities already exist. Code/configuration presence is weaker than credential-backed or owner-acceptance evidence.
 
 Future architecture in `docs/` is a build contract, **not a capability claim**.
+
+### Try the accepted GP1 loop (about 3 minutes)
+
+The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
+
+1. Open **Signals** and capture one honest thought, lesson, or release note from work you actually did.
+2. Click **Prepare for review**. SignalFlow first judges whether the Signal is worth saying at all; "do not post" is a valid outcome.
+3. Choose an offered angle or write "Something else", then read the LinkedIn/X drafts with their evidence and authenticity notes.
+4. In **Today**, approve the exact visible revision (or request a change or reject it). Approval binds that exact revision, never "latest".
+5. Copy the exact approved text and post it yourself. SignalFlow prepares everything up to your judgment; the final post action stays yours.
+
+SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
+
+Golden Path 2 remains in owner acceptance. Owners preparing that live run should follow [docs/GP2_ACCEPTANCE_RUNBOOK.md](docs/GP2_ACCEPTANCE_RUNBOOK.md), which sequences the Gate-C checks and records evidence only in the GP2 acceptance ledger. For a truthful GP1-only demo script and manual channel drafts, see [docs/LAUNCH_KIT.md](docs/LAUNCH_KIT.md).
 
 ## Canonical product model
 
@@ -526,6 +542,8 @@ npm run dev
 ```
 
 Open `http://localhost:3000`.
+
+Then run the 3-minute first-Signal demo under "Try the accepted GP1 loop" above. The running app can also be installed as a PWA from the browser; it opens on Today for review.
 
 Copy `frontend/.env.example` to `frontend/.env.local` and configure the chosen provider. Never commit credentials or prefix server secrets with `NEXT_PUBLIC_`.
 

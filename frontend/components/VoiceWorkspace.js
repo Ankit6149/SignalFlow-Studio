@@ -219,7 +219,7 @@ export default function VoiceWorkspace() {
           <div>
             <p className={styles.eyebrow}>Voice</p>
             <h1>Teach SignalFlow what should remain recognizably you.</h1>
-            <p>This is not a tone preset. These are explicit, versioned instructions about identity, perception, voice and boundaries. Learned preferences sit below them and remain visible and controllable.</p>
+            <p>Explicit instructions about identity, perception, voice, and boundaries that every draft follows.</p>
           </div>
           <div className={styles.versionStrip} aria-label="Current profile versions">
             <span>Identity <b>{versionLabel(profile?.identity)}</b></span>

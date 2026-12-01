@@ -405,7 +405,7 @@ export default function TodayWorkspace() {
           <div>
             <p className={styles.eyebrow}>Today</p>
             <h1>Only the decisions that need you.</h1>
-            <p>SignalFlow keeps the working context, planning, revisions and checks underneath. This surface asks for the final judgment.</p>
+            <p>Everything here needs your judgment — nothing moves without it.</p>
           </div>
           <Link className={styles.planLink} href="/plan">Advanced planning</Link>
         </header>

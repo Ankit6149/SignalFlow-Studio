@@ -477,12 +477,7 @@ export default function SignalsWorkspace() {
           <div>
             <p className={styles.eyebrow}>Signals</p>
             <h1 id="signals-title">Capture the work. Let SignalFlow prepare the decision.</h1>
-            <p>A Signal is context worth keeping: a thought, release, lesson, milestone, question, or event. Save it without forcing content. Prepare for review lets SignalFlow do the middle work and return the final judgment to Today; it stops in Plan or Voice when your decision is needed.</p>
-          </div>
-          <div className={styles.principleCard}>
-            <span>Owner-first contract</span>
-            <strong>Your job is judgment.</strong>
-            <p>High-confidence work can move to Today. Uncertain work stops in Plan. Privacy and explicit Voice boundaries never get silently downgraded.</p>
+            <p>A Signal is a thought, release, lesson, milestone, question, or event worth keeping.</p>
           </div>
         </section>
 
@@ -541,22 +536,12 @@ export default function SignalsWorkspace() {
               </label>
 
               </details><div className={styles.formFooter}>
-                <div><strong>Stored locally in this browser</strong><span>Saving does not call AI, approve content, or publish anything.</span></div>
+                <div><strong>Stored locally in this browser</strong><span>Saving does not call AI, approve content, or publish anything. Uncertain work stops in Plan instead of guessing.</span></div>
                 <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save signal"}</button>
               </div>
             </form>
           </section>
 
-          <aside className={styles.nextCard} aria-labelledby="next-title">
-            <span className={styles.nextTag}>Decision flow</span>
-            <h2 id="next-title">Signals are evidence. Today is judgment.</h2>
-            <ol>
-              <li><b>Capture</b><span>Save the real thought, event, lesson, or milestone.</span></li>
-              <li><b>Prepare</b><span>SignalFlow evaluates, plans, writes, and checks only when confidence and policy gates allow it.</span></li>
-              <li><b>Judge</b><span>Review-ready LinkedIn/X revisions arrive in Today for Approve, Request change, or Reject.</span></li>
-            </ol>
-            <p>If evidence, Voice, privacy, destination, media, or strategy confidence is insufficient, SignalFlow stops in Plan instead of guessing.</p>
-          </aside>
         </div>
 
         <section className={styles.librarySection} aria-labelledby="saved-signals-title">

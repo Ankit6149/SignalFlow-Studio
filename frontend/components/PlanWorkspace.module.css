@@ -29,3 +29,22 @@
   letter-spacing: 0;
   text-transform: none;
 }
+/* Operate: tool scale (overrides landing-page scale above). */
+.page { padding: 1.25rem 0 1.5rem; }
+.heading { gap: 1rem; padding-bottom: 0.75rem; align-items: start; }
+.heading h1 { font-size: 1.375rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; max-width: none; }
+.heading p { font-size: 0.875rem; color: #565d66; max-width: 65ch; margin-top: 0.35rem; line-height: 1.5; }
+.eyebrow { font-size: 0.72rem; }
+.layout { padding-top: 1rem; gap: 1rem; }
+.detail { gap: 1rem; }
+.opportunityHero { padding: 1rem; }
+.opportunityHero h2 { font-size: 1rem; font-weight: 600; line-height: 1.3; max-width: none; }
+.empty { min-height: 0; padding: 1.25rem; }
+.empty h2 { font-size: 1rem; font-weight: 600; line-height: 1.3; max-width: none; }
+.destinations,
+.angles { padding: 1rem; }
+.scorePanel strong { font-size: 1.5rem; }
+.angleCard strong { font-size: 0.9375rem; font-weight: 600; }
+@media (max-width: 900px) {
+  .page { padding-top: 1.25rem; }
+}

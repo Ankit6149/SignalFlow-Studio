@@ -264,3 +264,16 @@
 @media (prefers-reduced-motion: reduce) {
   .rail, .navItem { transition: none; }
 }
+
+/* Work-first scale (Operate): one tool-size page title everywhere in the
+   shell. This intentionally outranks the earlier display-size !important
+   rules above (same selector, later in file). */
+.workspaceCanvas h1 {
+  font-size: 1.375rem !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.01em !important;
+  font-weight: 650 !important;
+}
+@media (max-width: 48rem) {
+  .workspaceCanvas h1 { font-size: 1.25rem !important; }
+}

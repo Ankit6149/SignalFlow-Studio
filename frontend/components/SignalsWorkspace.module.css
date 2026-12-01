@@ -29,3 +29,19 @@
   letter-spacing: 0;
   text-transform: none;
 }
+
+/* Work-first scale (Operate): fixed sizes, work above the fold. */
+.page { padding: 0 0 2rem; }
+.hero { padding: 1.1rem 0 0.9rem; display: block; }
+.hero h1 { font-size: 1.375rem; font-weight: 650; line-height: 1.25; letter-spacing: -0.01em; max-width: none; }
+.hero p { font-size: 0.875rem; line-height: 1.5; color: #565d66; max-width: 65ch; margin-top: 0.35rem; }
+.eyebrow { font-size: 0.72rem; margin-bottom: 0.3rem; }
+.stats > div { padding: 0.55rem 0.9rem 0.55rem 0; display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.stats strong { font-size: 1rem; font-weight: 650; }
+.stats span, .stats small { font-size: 0.75rem; }
+.workspaceGrid { grid-template-columns: 1fr; margin-top: 1rem; }
+.captureCard { padding: 1rem; }
+.cardHeading h2 { font-size: 1rem; font-weight: 600; }
+.librarySection { margin-top: 1.5rem; }
+.libraryHeader h2 { font-size: 1rem; font-weight: 600; }
+@media (max-width: 48rem) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

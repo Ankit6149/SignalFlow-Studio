@@ -132,7 +132,7 @@ export default function PlanWorkspace() {
           <div>
             <p className={styles.eyebrow}>Plan</p>
             <h1>Choose the story before SignalFlow writes the post.</h1>
-            <p>Ideas from your connected work and from the Signals you captured wait here. Accept SignalFlow&apos;s suggested angle, choose another, write your own, snooze it, or decide it should never become a post.</p>
+            <p>Accept SignalFlow&apos;s suggested angle, choose another, write your own, snooze it, or decide it should never become a post.</p>
             {hostedState.status !== "ready" && !hostedLocked && <p className={judgmentStyles.hostedState}>Ideas from your connected sources could not load right now, so this list may be incomplete. Anything saved in this browser still works below.</p>}
           </div>
           <Link className={styles.captureLink} href="/signals">+ Capture another signal</Link>

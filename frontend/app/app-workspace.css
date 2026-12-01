@@ -2757,3 +2757,22 @@ body .app-shell .panel-kicker b {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Work-first scale (Operate): shared secondary surfaces use fixed tool
+   sizes, not landing-page clamps. Same-file tail overrides. */
+.app-shell .secondary-heading h1 {
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  max-width: none;
+}
+.app-shell .secondary-heading { padding-bottom: 0.8rem; margin-bottom: 1rem; }
+.app-shell .secondary-heading p { font-size: 0.875rem; line-height: 1.5; max-width: 65ch; }
+.app-shell .secondary-page { padding-top: 1.1rem; }
+@media (max-width: 52rem) {
+  .app-shell .secondary-heading h1 { font-size: 1.375rem; }
+}
+@media (max-width: 37rem) {
+  .app-shell .secondary-heading h1 { font-size: 1.25rem; }
+}

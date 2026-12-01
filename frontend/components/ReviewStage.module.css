@@ -330,3 +330,67 @@
     flex: 1;
   }
 }
+
+/* Work-first compaction (Operate): tool-scale density around the editor.
+   Repeated .root classes raise specificity above the shared
+   .app-shell .studio-page[data-stage="review"] rules without !important. */
+.staleBanner {
+  padding: 0.75rem 0.9rem;
+  gap: 0.4rem 1rem;
+}
+
+.root :global(.campaign-status-strip) {
+  padding: 0.55rem 0.75rem;
+}
+
+.root.root :global(.review-tabs) button {
+  min-height: 2.4rem;
+  padding: 0.4rem 0.55rem;
+}
+
+.root.root :global(.native-preview) header {
+  padding: 0.6rem 0.8rem;
+}
+
+.root.root.root.root :global(.native-preview) textarea {
+  min-height: 20rem;
+  padding: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.root.root :global(.native-preview) footer {
+  padding: 0.5rem 0.8rem;
+}
+
+.root.root :global(.review-inspector) {
+  padding: 0.75rem;
+}
+
+.root.root :global(.review-inspector) h3 {
+  margin: 0.3rem 0 0.55rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.root.root :global(.review-inspector) dl div {
+  padding: 0.5rem 0.55rem;
+}
+
+.root :global(.draft-state-actions) {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+}
+
+.root :global(.version-history) {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.root.root :global(.route-note) summary {
+  padding: 0.6rem 0.8rem;
+}
+
+.root.root :global(.export-row) {
+  padding: 0.7rem 0.8rem;
+}

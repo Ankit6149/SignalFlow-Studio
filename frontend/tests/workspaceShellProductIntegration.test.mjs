@@ -17,28 +17,28 @@ test("workspace shell represents the current product map without hiding the real
     assert.match(shell, new RegExp(`id: "${id}", label: "[^"]+", href: "${href.replace("/", "\\/")}", status: "available"`));
   }
   assert.match(shell, /id: "create", label: "Create", href: "\/studio", status: "available"/);
-  assert.match(shell, /if \(activeItem === "create"\) return "create"/);
-  assert.match(shell, /id: "calendar", label: "Publish", status: "planned"/);
+  assert.doesNotMatch(shell, /flowActive|id: "calendar"/);
+  assert.doesNotMatch(shell, /label: "Publish", status: "planned"/);
   assert.doesNotMatch(shell, /id: "calendar"[^\n]+href:/);
 });
 
-test("the visible flow bar mirrors the canonical Capture Shape Create Review Publish sequence", () => {
+test("no stage-tracker flow bar exists on any surface", () => {
   const shell = read("components/WorkspaceShell.js");
-  for (const stage of ["Capture", "Shape", "Create", "Review", "Publish"]) {
-    assert.match(shell, new RegExp(`label: "${stage}"`));
+  for (const stage of ["Capture", "Shape", "Publish"]) {
+    assert.doesNotMatch(shell, new RegExp(`label: "${stage}"`));
   }
-  assert.match(shell, /step\.status === "available"/);
-  assert.match(shell, /styles\.flowStepLocked/);
-  assert.match(shell, /<small>later<\/small>/);
+  assert.doesNotMatch(shell, /step\.status === "available"/);
+  assert.doesNotMatch(shell, /styles\.flowStepLocked|flowBar/);
+  assert.doesNotMatch(shell, /<small>later<\/small>/);
 });
 
-test("Create and system surfaces avoid a duplicate global flow bar", () => {
+test("no surface renders a global flow bar or its visibility plumbing", () => {
   const shell = read("components/WorkspaceShell.js");
   const css = read("components/WorkspaceShell.module.css");
-  assert.match(shell, /const FLOW_SURFACES = new Set\(\["today", "signals", "plan"\]\)/);
-  assert.match(shell, /const showFlow = FLOW_SURFACES\.has\(activeItem\)/);
-  assert.match(shell, /\{showFlow && \(/);
-  assert.match(css, /\.mainColumn\[data-flow-visible="false"\]/);
+  assert.doesNotMatch(shell, /FLOW_SURFACES/);
+  assert.doesNotMatch(shell, /showFlow/);
+  assert.doesNotMatch(shell, /\{showFlow && \(/);
+  assert.doesNotMatch(shell, /data-flow-visible/);
 });
 
 test("Today exposes the reusable in-place owner unlock before connected decisions", () => {

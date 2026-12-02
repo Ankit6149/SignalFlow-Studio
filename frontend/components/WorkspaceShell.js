@@ -9,25 +9,16 @@ import Gp2TracePanel from "./Gp2TracePanel";
 import OwnerSessionUnlockPanel from "./OwnerSessionUnlockPanel";
 import styles from "./WorkspaceShell.module.css";
 
-const FLOW = [
-  { id: "signals", label: "Capture", hint: "Signals", href: "/signals", status: "available" },
-  { id: "plan", label: "Shape", hint: "Plan", href: "/plan", status: "available" },
-  { id: "create", label: "Create", href: "/studio", status: "available" },
-  { id: "today", label: "Review", hint: "Today", href: "/today", status: "available" },
-  { id: "calendar", label: "Publish", status: "planned" },
-];
-
-const FLOW_SURFACES = new Set(["today", "signals", "plan"]);
 
 const NAV_GROUPS = [
-  { label: "Work", items: [
-    { id: "today", label: "Today", href: "/today", status: "available" },
+  { label: null, items: [
     { id: "signals", label: "Signals", href: "/signals", status: "available" },
+    { id: "today", label: "Today", href: "/today", status: "available" },
     { id: "plan", label: "Plan", href: "/plan", status: "available" },
     { id: "create", label: "Create", href: "/studio", status: "available" },
     { id: "library", label: "Library", href: "/library", status: "available" },
   ]},
-  { label: "System", items: [
+  { label: "Setup", items: [
     { id: "voice", label: "Voice", href: "/voice", status: "available" },
     { id: "connections", label: "Connections", href: "/connections", status: "available" },
     { id: "settings", label: "Settings", href: "/settings", status: "available" },
@@ -48,18 +39,9 @@ function Glyph({ id }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[id]} /></svg>;
 }
 
-function flowActive(activeItem) {
-  if (activeItem === "today") return "today";
-  if (activeItem === "plan") return "plan";
-  if (activeItem === "signals") return "signals";
-  if (activeItem === "create") return "create";
-  return null;
-}
 
 export default function WorkspaceShell({ activeItem, children, onNavigate, statusLabel = "Ready", statusTone = "ready", contextLabel = "Owner workspace" }) {
   const [open, setOpen] = useState(false);
-  const activeFlow = flowActive(activeItem);
-  const showFlow = FLOW_SURFACES.has(activeItem);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -117,40 +99,27 @@ export default function WorkspaceShell({ activeItem, children, onNavigate, statu
       <aside id="workspace-primary-navigation" className={`${styles.rail} ${open ? styles.railOpen : ""}`}>
         <div className={styles.railTop}>
           <Link href="/" className={styles.brandLink}><BrandMark tone="dark" /></Link>
-          <div className={styles.contextBlock}><span>{contextLabel}</span><small>content operating system</small></div>
+          <div className={styles.contextBlock}><span>{contextLabel}</span></div>
         </div>
         <nav className={styles.navigation} aria-label="SignalFlow workspace">
-          {NAV_GROUPS.map((group) => <div className={styles.navGroup} key={group.label}><p>{group.label}</p><div>{group.items.map(navItem)}</div></div>)}
+          {NAV_GROUPS.map((group, index) => <div className={styles.navGroup} key={group.label || `group-${index}`}>{group.label && <p>{group.label}</p>}<div>{group.items.map(navItem)}</div></div>)}
         </nav>
         <div className={styles.railFooter}><div className={styles.statusLine} data-tone={statusTone}><i /><span>{statusLabel}</span></div></div>
       </aside>
 
-      <div className={styles.mainColumn} data-flow-visible={showFlow}>
-        {showFlow && (
-          <div className={styles.flowBar} aria-label="SignalFlow content flow">
-            <div className={styles.flowTitle}><span>Flow</span><small>from signal to publish</small></div>
-            <div className={styles.flowSteps}>
-              {FLOW.map((step, index) => {
-                const active = activeFlow === step.id;
-                const available = step.status === "available";
-                const node = <><b>{String(index + 1).padStart(2, "0")}</b><span>{step.label}</span>{step.status !== "available" ? <small>later</small> : step.hint ? <small>{step.hint}</small> : null}</>;
-                return available ? <Link key={step.id} href={step.href} className={`${styles.flowStep} ${active ? styles.flowStepActive : ""}`}>{node}</Link> : <span key={step.id} className={`${styles.flowStep} ${styles.flowStepLocked}`}>{node}</span>;
-              })}
-            </div>
-          </div>
-        )}
+      <div className={styles.mainColumn}>
         <main id="workspace-content" tabIndex={-1} className={styles.workspaceCanvas}>
           {activeItem === "today" && (
             <OwnerSessionUnlockPanel
               title="Unlock Today to see connected work."
-              description="Direct-create work can stay usable, but GitHub-connected opportunities and reviews need your private owner session. Unlock here and continue on the same page."
+              description="Work saved in this browser stays usable, but GitHub-connected opportunities and reviews need your private owner session. Unlock here and continue on the same page."
             />
           )}
           {(activeItem === "signals" || activeItem === "plan" || activeItem === "voice") && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow prepare work for you." description="Saving a Signal in this browser works without unlocking. Finding ideas, planning, and writing drafts use your private owner session — unlock here and continue on the same page." />)}
           {activeItem === "create" && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow write drafts for you." description="You can write your brief now. Writing drafts uses the workspace model, which needs your private owner session — unlock here and continue on the same page. Or add your own temporary API key in step 2." hint="Only for writing drafts — your brief saves here now." />)}
           {activeItem === "connections" && <GithubSourceConnectionPanel />}
           {children}
-          {activeItem === "connections" && (<details className={styles.advancedDiagnostics}><summary>Advanced — automation health & event trace</summary><Gp2ReadinessPanel /><Gp2TracePanel /></details>)}
+          {activeItem === "connections" && (<section className={styles.automationHealth} aria-labelledby="automation-health-title"><h2 id="automation-health-title">GitHub automation health</h2><p>Readiness checks, blocked-work recovery, and a read-only trace for one exact GitHub event.</p><Gp2ReadinessPanel /><Gp2TracePanel /></section>)}
         </main>
       </div>
     </div>

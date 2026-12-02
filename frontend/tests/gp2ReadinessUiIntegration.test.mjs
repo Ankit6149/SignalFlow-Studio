@@ -89,7 +89,7 @@ test("Connections workspace puts the user action before technical readiness deta
   const shell = read("components/WorkspaceShell.js");
   assert.match(shell, /import Gp2ReadinessPanel from "\.\/Gp2ReadinessPanel"/);
   assert.match(shell, /import Gp2TracePanel from "\.\/Gp2TracePanel"/);
-  assert.match(shell, /<summary>Advanced/);
+  assert.match(shell, /GitHub automation health/);
   assert.ok(shell.indexOf("<GithubSourceConnectionPanel />") < shell.indexOf("{children}"));
   assert.ok(shell.indexOf("{children}") < shell.indexOf("<Gp2ReadinessPanel />"));
   assert.ok(shell.indexOf("<GithubSourceConnectionPanel />") < shell.indexOf("<Gp2ReadinessPanel />"));

@@ -277,3 +277,13 @@
 @media (max-width: 48rem) {
   .workspaceCanvas h1 { font-size: 1.25rem !important; }
 }
+
+/* GitHub automation health: visible section, not a hidden disclosure. */
+.automationHealth {
+  width: min(calc(100% - (2 * var(--sf-page-gutter-wide, 2rem))), var(--sf-content-max, 88rem));
+  margin: 1.5rem auto 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.automationHealth > h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.3rem; }
+.automationHealth > p { font-size: 0.875rem; color: var(--ink-soft); margin: 0 0 1rem; }

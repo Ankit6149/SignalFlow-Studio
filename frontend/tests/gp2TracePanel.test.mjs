@@ -10,7 +10,9 @@ const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), "utf8");
 test("Connections exposes the owner-only read-only GP2 revision trace after readiness", () => {
   const shell = read("components", "WorkspaceShell.js");
   assert.match(shell, /import Gp2TracePanel from "\.\/Gp2TracePanel"/);
-  assert.match(shell, /<details className=\{styles\.advancedDiagnostics\}><summary>Advanced/);
+  assert.match(shell, /<section className=\{styles\.automationHealth\} aria-labelledby="automation-health-title">/);
+  assert.match(shell, /GitHub automation health/);
+  assert.doesNotMatch(shell, /<details className=\{styles\.advancedDiagnostics\}>/);
   assert.ok(shell.indexOf("<Gp2ReadinessPanel />") < shell.indexOf("<Gp2TracePanel />"));
 });
 

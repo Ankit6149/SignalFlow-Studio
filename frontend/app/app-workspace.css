@@ -2776,3 +2776,8 @@ body .app-shell .panel-kicker b {
 @media (max-width: 37rem) {
   .app-shell .secondary-heading h1 { font-size: 1.25rem; }
 }
+
+/* Work-first scale (Operate): empty states stay compact. */
+.app-shell .empty-library { min-height: 0; padding: 2rem 1rem; }
+.app-shell .empty-library h2 { font-size: 1.125rem; font-weight: 650; margin-top: 0.6rem; }
+.app-shell .empty-library > span { font-size: 1.4rem; }

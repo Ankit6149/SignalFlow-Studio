@@ -36,6 +36,13 @@ test("shell no longer forces display-size page titles", async () => {
   assert.ok(displayAt > -1 && fixedAt > displayAt, "fixed shell title override must come last");
 });
 
+test("backup panel and empty library stay at tool scale", async () => {
+  const transfer = await source("../components/PortableTransferPanel.module.css");
+  assert.match(transfer, /:global\(\.portable-transfer__heading h2\) \{\s*max-width: none;\s*font-size: 1rem;/);
+  const workspace = await source("../app/app-workspace.css");
+  assert.match(workspace, /\.app-shell \.empty-library \{ min-height: 0; padding: 2rem 1rem; \}/);
+});
+
 test("shared secondary surfaces use the fixed work-first scale", async () => {
   const css = await source("../app/app-workspace.css");
   assert.match(css, /\.app-shell \.secondary-heading h1 \{\s*font-size: 1\.375rem;/);

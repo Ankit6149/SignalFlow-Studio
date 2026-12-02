@@ -576,3 +576,11 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Work-first scale (Operate). */
+:global(.portable-transfer__heading h2) {
+  max-width: none;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}

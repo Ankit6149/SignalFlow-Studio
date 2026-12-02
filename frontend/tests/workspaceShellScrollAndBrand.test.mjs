@@ -39,13 +39,17 @@ test("workspace branding uses the shared SignalFlow brand component", () => {
   assert.match(brandCss, /\.copy strong\s*\{[^}]*font-family:\s*"DM Sans"/);
 });
 
-test("workspace shell preserves the shared content-flow and focus primitives", () => {
+test("workspace shell navigates by job without a stage-tracker flow bar", () => {
   const shell = read("components/WorkspaceShell.js");
   const css = read("components/WorkspaceShell.module.css");
-  assert.match(shell, /aria-label="SignalFlow content flow"/);
+  assert.doesNotMatch(shell, /SignalFlow content flow|from signal to publish/);
+  assert.doesNotMatch(shell, /flowBar|FLOW_SURFACES|flowActive/);
+  assert.ok(shell.indexOf('id: "signals"') < shell.indexOf('id: "today"'), "Signals leads the nav");
+  assert.match(shell, /label: "Setup"/);
+  assert.doesNotMatch(shell, /content operating system/);
   assert.match(shell, /href="#workspace-content"/);
   assert.match(shell, /id="workspace-content"/);
-  assert.match(css, /\.flowSteps\s*\{[^}]*grid-template-columns:\s*repeat\(5,minmax\(0,1fr\)\)/);
+  assert.doesNotMatch(shell, /styles\.flowSteps/);
   assert.match(css, /\.shell button:focus-visible, \.shell a:focus-visible/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
 });

@@ -43,11 +43,11 @@
       "creator": {
         "@id": "https://signal-flow-studio.vercel.app/#organization"
       },
-      "description": "SignalFlow captures meaningful work as Signals, evaluates whether it is worth communicating, resolves narrative direction with Voice and evidence, and returns exact review decisions to the user. Manual owner workflows and a durable GitHub-connected source and planning spine are implemented today; media production, generalized destination-by-form planning, durable publication, and confirmed-public memory continue behind the same canonical records.",
+      "description": "SignalFlow captures meaningful work as Signals, evaluates whether it is worth communicating, resolves narrative direction with Voice and evidence, and returns exact review decisions to the user. Manual owner workflows and a durable GitHub-connected source and planning spine are built (in owner acceptance; not yet accepted as working); media production, generalized destination-by-form planning, durable publication, and confirmed-public memory continue behind the same canonical records.",
       "keywords": [
         "content operating system",
         "content operations",
-        "approval-first publishing",
+        "approval-first content workflow",
         "content signals",
         "GitHub content workflow",
         "narrative planning",
@@ -56,9 +56,9 @@
       ],
       "featureList": [
         "Capture manual ContentSignals without requiring an AI call",
-        "Connect verified GitHub repositories with bounded exact-revision context",
-        "Create durable hosted ProjectContext, Signals, and Opportunities from connected repository work",
-        "Continue connected Opportunities into durable Voice, NarrativeStrategy, and ContentPiece planning",
+        "Connect verified GitHub repositories with bounded exact-revision context (in owner acceptance)",
+        "Create durable hosted ProjectContext, Signals, and Opportunities from connected repository work (in owner acceptance)",
+        "Continue connected Opportunities into durable Voice, NarrativeStrategy, and ContentPiece planning (in owner acceptance)",
         "Review LinkedIn and X through immutable revisions with evidence and authenticity checks",
         "Approve one exact visible revision and invalidate approval after later edits or regeneration",
         "Preserve browser-local NarrativeMemory and explainable StyleMemory in the accepted owner path",
@@ -81,7 +81,7 @@
           "name": "What can I use SignalFlow for today?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "SignalFlow can capture manual ContentSignals, connect verified GitHub repository context into hosted Signals and Opportunities, continue connected Opportunities into durable Voice and NarrativeStrategy planning, and run the accepted exact-review path for LinkedIn and X. The legacy campaign builder remains compatibility-only while canonical Direct Create is rebuilt on the same Content OS records."
+            "text": "Today SignalFlow captures manual ContentSignals, prepares them in your Voice, and runs the accepted exact-review path for LinkedIn and X: capture a Signal, approve the exact words, then copy and post them yourself. The GitHub-connected journey (GP2) is built and in owner acceptance; it is not yet accepted as working. The legacy campaign builder remains compatibility-only while canonical Direct Create is rebuilt on the same Content OS records."
           }
         },
         {
@@ -97,7 +97,7 @@
           "name": "Does SignalFlow publish without approval?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Approval is bound to an exact visible revision. A changed or regenerated draft requires judgment again, and publication is kept separate from preparation until the external outcome is confirmed."
+            "text": "No. Approval is bound to an exact visible revision. A changed or regenerated draft requires judgment again. SignalFlow does not publish today; you copy the exact approved text and post it yourself."
           }
         },
         {
@@ -105,7 +105,7 @@
           "name": "Where is current state stored?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The accepted personal owner path still uses browser-local recovery for some records, while GitHub source connections, ProjectContext, Signals, Opportunities, Identity, NarrativeStrategy, and ContentPiece continuity are being moved into the hosted relational path. SignalFlow does not describe prepared content as publicly published until an external publication is confirmed."
+            "text": "The accepted personal owner path still uses browser-local recovery for some records, while GitHub source connections, ProjectContext, Signals, Opportunities, Identity, NarrativeStrategy, and ContentPiece continuity are built in the hosted relational path (in owner acceptance; not yet accepted as working). SignalFlow does not publish today; you copy the exact approved text and post it yourself."
           }
         },
         {

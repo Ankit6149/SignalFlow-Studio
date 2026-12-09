@@ -2,6 +2,19 @@
 
 SignalFlow Studio is evolving into a **content operating system for people who want to stay focused on their real work instead of continuously deciding what to post, recording/editing media, adapting the same idea for every platform, and managing a publishing calendar by hand**.
 
+## What you can use today
+
+SignalFlow Studio is a review-first content preparation tool for developers and independent creators. Its accepted owner workflow turns a manual thought, lesson, or release note into evidence-backed LinkedIn and X drafts, then lets you approve the exact revision and copy it for manual publication.
+
+- **Try the workflow:** [accepted GP1 loop](#try-the-accepted-gp1-loop-about-3-minutes) (requires an unlocked owner session and a configured model route).
+- **Product website:** [signal-flow-studio.vercel.app](https://signal-flow-studio.vercel.app/) — development project; public access and production publishing are not implied.
+- **Implementation scope:** [current implemented foundation](#current-implemented-foundation).
+- **Demo and launch evidence:** [launch kit](docs/LAUNCH_KIT.md).
+
+Automatic publication, broad connected-source discovery, and the full media pipeline remain target capabilities, not accepted production features.
+
+## Target product experience
+
 The intended experience is:
 
 > Target experience shown below. Shipping today: the GP1 capture → prepare → approve → copy loop for LinkedIn and X — see Current implemented foundation.

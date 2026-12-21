@@ -90,7 +90,7 @@ test("Postgres recovery is workspace-scoped, dead-only, error-allowlisted, locke
 test("recovery route is owner-only, uses shared operational hosted inference selection and restarts durable processing after response", () => {
   const route = fs.readFileSync(path.join(ROOT, "app/api/gp2/recovery/route.js"), "utf8");
   assert.match(route, /requireOwnerAccess\(request\)/);
-  assert.match(route, /readVercelRuntimeOidcToken\(request, process\.env\)/);
+  assert.match(route, /readVercelGatewayCredential\(request, process\.env\)/);
   assert.match(route, /selectOperationalHostedInferenceProvider/);
   assert.match(route, /selectedProvider = await selectOperationalHostedInferenceProvider\(\{/);
   assert.match(route, /env: process\.env,/);

@@ -226,6 +226,9 @@ export function createPlatformReviewApplication({
     });
     const authenticityResult = await inference.execute({ task: authenticityTask, input: commonInput });
 
+    if (expectedCurrentRevisionId) {
+      await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
+    }
     return reviews.upsert(createPlatformVariantReview({
       platformVariantReviewId: appIds.create("variant-review"),
       workspaceId: ownerWorkspaceId,
@@ -279,7 +282,7 @@ export function createPlatformReviewApplication({
     return persisted;
   }
 
-  async function persistApproval(context, decision, note = "") {
+  async function persistApproval(context, decision, { note, expectedCurrentRevisionId }) {
     const review = await latestReviewForRevision(context.revision.platformVariantRevisionId);
     if (decision === APPROVAL_DECISIONS.APPROVED) {
       if (!review) {
@@ -322,6 +325,10 @@ export function createPlatformReviewApplication({
 
     let persisted;
     try {
+      if (expectedCurrentRevisionId) {
+        const currentVariant = await requireVariant(context.variant.platformVariantId);
+        assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
+      }
       persisted = await reviews.upsert(approvalRecord);
     } catch (error) {
       if (derivedMemory?.narrativeMemoryId && narrativeMemoryApplication) {
@@ -330,9 +337,12 @@ export function createPlatformReviewApplication({
       throw error;
     }
 
-    if (context.variant.currentRevisionId === context.revision.platformVariantRevisionId) {
+    const currentVariant = await requireVariant(context.variant.platformVariantId);
+    if (expectedCurrentRevisionId) assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
+    if (context.variant.currentRevisionId === context.revision.platformVariantRevisionId
+      && currentVariant.currentRevisionId === context.revision.platformVariantRevisionId) {
       await plans.upsert(normalizePlatformVariant({
-        ...context.variant,
+        ...currentVariant,
         status: decision === APPROVAL_DECISIONS.APPROVED ? VARIANT_STATUSES.APPROVED : VARIANT_STATUSES.REJECTED,
         updatedAt: now,
       }));
@@ -342,7 +352,7 @@ export function createPlatformReviewApplication({
 
   async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, note = "" } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
-    return persistApproval(context, APPROVAL_DECISIONS.APPROVED, note);
+    return persistApproval(context, APPROVAL_DECISIONS.APPROVED, { note, expectedCurrentRevisionId });
   }
 
   async function approveCurrentVariant(platformVariantId, note = "") {
@@ -356,7 +366,7 @@ export function createPlatformReviewApplication({
 
   async function rejectRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, note = "" } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
-    return persistApproval(context, APPROVAL_DECISIONS.REJECTED, note);
+    return persistApproval(context, APPROVAL_DECISIONS.REJECTED, { note, expectedCurrentRevisionId });
   }
 
   async function rejectCurrentVariant(platformVariantId, note = "") {

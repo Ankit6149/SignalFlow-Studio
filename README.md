@@ -103,11 +103,12 @@ Future architecture in `docs/` is a build contract, **not a capability claim**.
 
 The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
 
-1. Open **Signals** and capture one honest thought, lesson, or release note from work you actually did.
-2. Click **Prepare for review**. SignalFlow first judges whether the Signal is worth saying at all; "do not post" is a valid outcome.
-3. Choose an offered angle or write "Something else", then read the LinkedIn/X drafts with their evidence and authenticity notes.
-4. In **Today**, approve the exact visible revision (or request a change or reject it). Approval binds that exact revision, never "latest".
-5. Copy the exact approved text and post it yourself. SignalFlow prepares everything up to your judgment; the final post action stays yours.
+1. Open **Signals**, enter a thought or choose **Use an example**, then select **Save thought**. Saving only uses this browser.
+2. Select **Prepare for review** below the saved thought. If prompted, unlock the owner session or save a Voice profile and return to the thought. SignalFlow may ask for a decision in Plan or recommend keeping the thought as a note.
+3. Open **Review drafts**. Read the LinkedIn and X drafts that were prepared and approve the exact versions you want to use. You can request changes or reject a draft.
+4. Under **Ready to copy**, copy the approved text. **View approved text** also lets you select it manually if clipboard access is unavailable.
+
+Drafting requires a permitted, configured model route. A hosted deployment without an owner lock reports that setup is required. A locked session can be unlocked beside the saved thought. When no model route is available, the thought stays saved and you can retry after the route is restored.
 
 SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
 

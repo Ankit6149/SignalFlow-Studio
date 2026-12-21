@@ -354,3 +354,40 @@ test("explicitly omitted destination never invokes the platform writer", async (
   assert.equal(result.generated.length, 1);
   assert.equal(result.bundle.variants.find((entry) => entry.variant.destination === "x").variant.status, "omitted");
 });
+
+test("retrying a failed row does not replace a draft saved while the writer was running", async () => {
+  let calls = 0;
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { application, planningRepository, x } = await fixture({
+    inferenceAdapter: {
+      async execute() {
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error("timed out"), { status: 504 });
+        started.resolve();
+        await release.promise;
+        return {
+          output: { format: "single_post", content: "A delayed response for the same destination." },
+          provenance: { taskId: "task-retry", provider: "fixture", model: "fixture", routeKind: "remote", generatedAt: NOW },
+        };
+      },
+    },
+  });
+
+  await assert.rejects(application.generateVariant(x.platformVariantId), { code: "provider_timeout" });
+  const failed = await planningRepository.get(x.platformVariantId);
+  const retryOptions = { expectedFailureUpdatedAt: failed.updatedAt };
+  const pendingRetry = application.generateVariant(x.platformVariantId, retryOptions);
+
+  await started.promise;
+  const replacement = createPlatformVariantRevision(revisionInput({ platformVariantRevisionId: "other-tab-draft" }));
+  await planningRepository.upsert(replacement);
+  await planningRepository.upsert(attachPlatformVariantRevision(x, replacement, NOW));
+  release.resolve();
+
+  await assert.rejects(pendingRetry, { code: "stale_generation_context" });
+  await assert.rejects(application.generateVariant(x.platformVariantId, retryOptions), { code: "stale_generation_context" });
+  assert.equal(calls, 2);
+  assert.equal((await planningRepository.get(x.platformVariantId)).currentRevisionId, replacement.platformVariantRevisionId);
+  assert.deepEqual((await planningRepository.list()).filter((item) => item.kind === "PlatformVariantRevision"), [replacement]);
+});

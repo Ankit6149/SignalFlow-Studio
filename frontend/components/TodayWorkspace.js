@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserTodayDecisionApplication } from "../lib/application/browserTodayDecisionApplication.mjs";
 import { createBrowserPlatformReviewApplication } from "../lib/application/browserPlatformReviewApplication.mjs";
 import { createBrowserPlatformChangeRequestApplication } from "../lib/application/browserPlatformChangeRequestApplication.mjs";
@@ -16,6 +17,7 @@ import ExactMediaRevisionPreview from "./ExactMediaRevisionPreview";
 import RevisionHistoryPanel from "./RevisionHistoryPanel";
 import TodayOpportunityQueue from "./TodayOpportunityQueue";
 import WorkspaceShell from "./WorkspaceShell";
+import OwnerSessionUnlockPanel from "./OwnerSessionUnlockPanel";
 import styles from "./TodayWorkspace.module.css";
 
 const LOCAL_WORKSPACE_ID = "local-personal";
@@ -72,6 +74,11 @@ function RevisionPreview({ item }) {
   return <p className={styles.revisionCopy}>{item.content}</p>;
 }
 
+function canRetryWork(item) {
+  return (item.stage === "generation_failed" && item.retryable)
+    || (item.stage === "checks_pending" && Boolean(item.platformVariantRevisionId));
+}
+
 function TodayWorkStateSection({ items, label, description, tone, onRetry, busyId }) {
   if (!items.length) return null;
   return (
@@ -97,9 +104,9 @@ function TodayWorkStateSection({ items, label, description, tone, onRetry, busyI
                 {item.correlationId && <code>Recovery ref · {item.correlationId}</code>}
               </div>
               <div className={styles.workStateActions}>
-                {item.stage === "generation_failed" && item.retryable && (
-                  <button type="button" onClick={() => onRetry?.(item)} disabled={retrying}>
-                    {retrying ? "Retrying…" : "Retry destination"}
+                {canRetryWork(item) && (
+                  <button type="button" onClick={() => onRetry?.(item)} disabled={Boolean(busyId)}>
+                    {retrying ? "Retrying…" : item.stage === "checks_pending" ? "Retry checks" : "Retry destination"}
                   </button>
                 )}
                 {item.opportunityId && <Link href={`/plan?opportunity=${encodeURIComponent(item.opportunityId)}`}>Open Plan</Link>}
@@ -112,35 +119,62 @@ function TodayWorkStateSection({ items, label, description, tone, onRetry, busyI
   );
 }
 
-function TodayComingUpSection({ items, onCopy }) {
+function approvedText(destination) {
+  return destination.segments?.length ? destination.segments.join("\n\n") : String(destination.content || "");
+}
+
+function TodayComingUpSection({ items, onCopy, approvedRevisionId, manualCopyRevisionId }) {
+  const focusCopy = useCallback((button) => button?.focus(), []);
+  const selectApprovedText = useCallback((input) => {
+    input?.focus();
+    input?.select();
+  }, []);
   if (!items.length) return null;
   return (
-    <section className={styles.comingUpSection} aria-label="coming up">
+    <section className={styles.comingUpSection} aria-labelledby="ready-to-copy-title">
       <div className={styles.queueHeader}>
         <div>
-          <span>Coming up</span>
-          <p>Approved drafts, ready to post. Scheduling is not automated yet — copy the exact approved text and post it yourself.</p>
+          <h2 id="ready-to-copy-title">Ready to copy</h2>
+          <p>Copy an approved draft and paste it into LinkedIn or X yourself.</p>
         </div>
-        <small>{items.length} piece{items.length === 1 ? "" : "s"}</small>
       </div>
       <div className={styles.comingUpList}>
         {items.map((item) => (
           <article className={styles.comingUpCard} key={item.comingUpId}>
-            <div className={styles.comingUpMeta}>
-              <span>Approved</span>
-              <span>Not scheduled</span>
-              <span>{sourceLabel(item)}</span>
-            </div>
             <div className={styles.comingUpCopy}>
-              <strong>{item.strategyTitle || item.opportunityTitle || "Approved editorial piece"}</strong>
-              <p>{item.canonicalIntent || item.purpose}</p>
+              <h3>{item.strategyTitle || item.opportunityTitle || "Approved draft"}</h3>
               <div className={styles.comingUpDestinations}>
-                {item.destinations.map((destination) => (
-                  <span key={destination.platformVariantId}>{destinationLabel(destination.destination)} · exact revision approved{(destination.content || destination.segments?.length) ? <button type="button" onClick={() => onCopy?.(destination)}>Copy {destinationLabel(destination.destination)} text</button> : null}</span>
-                ))}
+                {item.destinations.map((destination) => {
+                  const manualCopy = destination.platformVariantRevisionId === manualCopyRevisionId;
+                  const text = approvedText(destination);
+                  return (
+                    <div key={destination.platformVariantId}>
+                      <span>{destinationLabel(destination.destination)} · Approved</span>
+                      {text.trim() && (
+                        <>
+                          <button
+                            type="button"
+                            ref={approvedRevisionId === destination.platformVariantRevisionId ? focusCopy : undefined}
+                            onClick={() => onCopy(item.origin, destination)}
+                          >Copy {destinationLabel(destination.destination)} text</button>
+                          <details open={manualCopy || undefined}>
+                            <summary>View approved text</summary>
+                            <textarea
+                              aria-label={`Approved ${destinationLabel(destination.destination)} text`}
+                              readOnly
+                              rows={5}
+                              value={text}
+                              ref={manualCopy ? selectApprovedText : undefined}
+                            />
+                          </details>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            <Link href={`/plan?opportunity=${encodeURIComponent(item.opportunityId)}`}>Open Plan</Link>
+            {item.opportunityId && <Link className={styles.approvedPlanLink} href={`/plan?opportunity=${encodeURIComponent(item.opportunityId)}`}>Open Plan</Link>}
           </article>
         ))}
       </div>
@@ -160,9 +194,14 @@ function TodayExactMediaPreview({ item, onState, hostedPreviewAdapter }) {
 }
 
 export default function TodayWorkspace() {
-  const [decisions, setDecisions] = useState([]);
-  const [workState, setWorkState] = useState([]);
-  const [comingUp, setComingUp] = useState([]);
+  const [localInbox, setLocalInbox] = useState(null);
+  const [hostedInbox, setHostedInbox] = useState(null);
+  const focusedOpportunity = useSearchParams().get("opportunity") || "";
+  const [approvedRevisionId, setApprovedRevisionId] = useState("");
+  const [manualCopyRevisionId, setManualCopyRevisionId] = useState("");
+  const localLoad = useRef(0);
+  const hostedLoad = useRef(0);
+  const [retryNeedsOwner, setRetryNeedsOwner] = useState(false);
   const [localDecisionStatus, setLocalDecisionStatus] = useState("loading");
   const [hostedDecisionStatus, setHostedDecisionStatus] = useState("loading");
   const [hostedDecisionError, setHostedDecisionError] = useState(null);
@@ -201,43 +240,77 @@ export default function TodayWorkspace() {
     setMediaPreviewStates((current) => ({ ...current, [decisionId]: next }));
   }, []);
 
-  const reload = useCallback(async () => {
-    const [localResult, hostedResult] = await Promise.allSettled([
-      todayApplication.listInbox(),
-      hostedTodayClient.listInbox(),
-    ]);
-
-    const local = localResult.status === "fulfilled" ? localResult.value.decisions : [];
-    const hosted = hostedResult.status === "fulfilled" ? hostedResult.value.decisions : [];
-    const localWork = localResult.status === "fulfilled" ? localResult.value.workState : [];
-    const hostedWork = hostedResult.status === "fulfilled" ? hostedResult.value.workState : [];
-    const localComingUp = localResult.status === "fulfilled" ? localResult.value.comingUp : [];
-    const hostedComingUp = hostedResult.status === "fulfilled" ? hostedResult.value.comingUp : [];
-
-    setLocalDecisionStatus(localResult.status === "fulfilled" ? "ready" : "error");
-    setHostedDecisionStatus(hostedResult.status === "fulfilled" ? "ready" : "error");
-    setHostedDecisionError(hostedResult.status === "rejected" ? hostedResult.reason : null);
-    setDecisions(mergeTodayDecisions({ local, hosted }));
-    setWorkState(mergeTodayWorkState({ local: localWork, hosted: hostedWork }));
-    setComingUp(mergeTodayComingUp({ local: localComingUp, hosted: hostedComingUp }));
-
-    if (localResult.status === "rejected") {
-      setMessage({ type: "error", text: localResult.reason?.message || "SignalFlow could not reconstruct direct-create review decisions." });
+  const reloadLocal = useCallback(async () => {
+    const load = ++localLoad.current;
+    try {
+      const inbox = await todayApplication.listInbox();
+      if (load !== localLoad.current) return;
+      setLocalInbox(inbox);
+      setLocalDecisionStatus("ready");
+    } catch (error) {
+      if (load !== localLoad.current) return;
+      setLocalInbox(null);
+      setLocalDecisionStatus("error");
+      setMessage({ type: "error", text: error?.message || "SignalFlow could not load saved drafts." });
     }
-  }, [hostedTodayClient, todayApplication]);
+  }, [todayApplication]);
 
-  useEffect(() => { void reload(); }, [reload]);
+  const reloadHosted = useCallback(async () => {
+    const load = ++hostedLoad.current;
+    try {
+      const inbox = await hostedTodayClient.listInbox();
+      if (load !== hostedLoad.current) return;
+      setHostedInbox(inbox);
+      setHostedDecisionStatus("ready");
+      setHostedDecisionError(null);
+    } catch (error) {
+      if (load !== hostedLoad.current) return;
+      setHostedInbox(null);
+      setHostedDecisionStatus("error");
+      setHostedDecisionError(error);
+    }
+  }, [hostedTodayClient]);
+
+  const reload = useCallback(async (origin) => {
+    if (origin === "local") return reloadLocal();
+    if (origin === "hosted") return reloadHosted();
+    await Promise.allSettled([reloadLocal(), reloadHosted()]);
+  }, [reloadLocal, reloadHosted]);
+
+  useEffect(() => {
+    void reload();
+    function refreshLocal(event) {
+      if (event.storageArea !== window.localStorage || (event.key !== null && !event.key.startsWith("signalflow_content_"))) return;
+      setManualCopyRevisionId("");
+      void reloadLocal();
+    }
+    window.addEventListener("storage", refreshLocal);
+    return () => window.removeEventListener("storage", refreshLocal);
+  }, [reload, reloadLocal]);
+
+  const decisions = useMemo(() => mergeTodayDecisions({
+    local: localInbox?.decisions,
+    hosted: focusedOpportunity ? [] : hostedInbox?.decisions,
+  }).filter((item) => !focusedOpportunity || (item.origin === "local" && item.opportunity?.opportunityId === focusedOpportunity)), [localInbox, hostedInbox, focusedOpportunity]);
+  const workState = useMemo(() => mergeTodayWorkState({
+    local: localInbox?.workState,
+    hosted: focusedOpportunity ? [] : hostedInbox?.workState,
+  }).filter((item) => !focusedOpportunity || (item.origin === "local" && item.opportunityId === focusedOpportunity)), [localInbox, hostedInbox, focusedOpportunity]);
+  const comingUp = useMemo(() => mergeTodayComingUp({
+    local: localInbox?.comingUp,
+    hosted: focusedOpportunity ? [] : hostedInbox?.comingUp,
+  }).filter((item) => !focusedOpportunity || (item.origin === "local" && item.opportunityId === focusedOpportunity)), [localInbox, hostedInbox, focusedOpportunity]);
 
   async function decide(item, action, successText) {
     setBusyId(item.decisionId);
     setMessage(null);
     try {
       await action();
-      await reload();
+      await reload(item.origin);
       setMessage({ type: "success", text: successText });
       return true;
     } catch (error) {
-      await reload();
+      await reload(item.origin);
       setMessage({
         type: "error",
         text: error?.code === "stale_revision_context"
@@ -251,22 +324,35 @@ export default function TodayWorkspace() {
   }
 
   async function retryWork(item) {
-    if (item?.stage !== "generation_failed" || item?.retryable !== true) return;
+    if (!canRetryWork(item)) return;
     setBusyId(item.workId);
     setMessage(null);
+    setRetryNeedsOwner(false);
     try {
-      if (item.origin === "hosted") {
+      if (item.origin === "hosted" && item.stage === "checks_pending") {
+        await hostedReviewClient.reviewRevision(item.platformVariantId, item.platformVariantRevisionId, {
+          expectedCurrentRevisionId: item.platformVariantRevisionId,
+        });
+      } else if (item.origin === "hosted") {
         await hostedPreparationClient.prepareContentPiece(item.contentPieceId);
       } else {
-        await generationApplication.generateVariant(item.platformVariantId);
+        const revisionId = item.stage === "checks_pending"
+          ? item.platformVariantRevisionId
+          : (await generationApplication.generateVariant(item.platformVariantId, {
+              expectedFailureUpdatedAt: item.updatedAt,
+            })).platformVariantRevisionId;
+        await reviewApplication.reviewRevision(item.platformVariantId, revisionId, {
+          expectedCurrentRevisionId: revisionId,
+        });
       }
-      await reload();
+      await reload(item.origin);
       setMessage({
         type: "success",
         text: `${destinationLabel(item.destination)} recovery ran against canonical state. Today has refreshed the exact current status; successful work on other destinations was left intact.`,
       });
     } catch (error) {
-      await reload();
+      if (error?.code === "owner_session_required" || error?.status === 401) setRetryNeedsOwner(true);
+      await reload(item.origin);
       setMessage({
         type: "error",
         text: error?.message || `${destinationLabel(item.destination)} could not be retried safely.`,
@@ -276,17 +362,36 @@ export default function TodayWorkspace() {
     }
   }
 
-  async function copyExactText(source) {
-    const text = source.segments?.length ? source.segments.join("\n\n") : String(source.content || "");
-    if (!text.trim()) {
-      setMessage({ type: "error", text: "There is no text to copy for this draft yet." });
+  async function copyExactText(origin, source) {
+    setApprovedRevisionId("");
+    setManualCopyRevisionId("");
+    const text = approvedText(source);
+    try {
+      const current = origin === "hosted"
+        ? (await hostedTodayClient.listInbox()).comingUp
+        : await todayApplication.listComingUp();
+      const stillApproved = current.some((item) => item.destinations.some((destination) => (
+        destination.platformVariantId === source.platformVariantId
+        && destination.platformVariantRevisionId === source.platformVariantRevisionId
+        && approvedText(destination) === text
+      )));
+      if (!stillApproved) {
+        await reload(origin);
+        setMessage({ type: "error", text: "This draft’s approval has changed. Review the current version before copying." });
+        return;
+      }
+    } catch {
+      await reload(origin);
+      setMessage({ type: "error", text: "SignalFlow couldn’t confirm the draft’s approval. Refresh and try again." });
       return;
     }
+
     try {
       await navigator.clipboard.writeText(text);
-      setMessage({ type: "success", text: `Copied the exact ${destinationLabel(source.destination)} text. Paste it where you post — SignalFlow has not published it.` });
+      setMessage({ type: "success", text: `Copied the approved ${destinationLabel(source.destination)} text.` });
     } catch {
-      setMessage({ type: "error", text: "Copy did not work in this browser. Select the draft text and copy it manually." });
+      setManualCopyRevisionId(source.platformVariantRevisionId);
+      setMessage({ type: "error", text: "Clipboard access failed. Copy the selected approved text manually." });
     }
   }
 
@@ -304,13 +409,14 @@ export default function TodayWorkspace() {
       : () => reviewApplication.approveRevision(item.platformVariantId, item.platformVariantRevisionId, {
           expectedCurrentRevisionId: item.platformVariantRevisionId,
         });
-    await decide(
+    const approved = await decide(
       item,
       action,
       item.mediaBindings?.length
         ? `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved as this exact text + media combination.`
-        : `${destinationLabel(item.destination)} revision ${item.revisionNumber} is approved exactly. Find it under Coming up to copy and post it.`,
+        : `${destinationLabel(item.destination)} approved. It’s ready to copy.`,
     );
+    if (approved) setApprovedRevisionId(item.platformVariantRevisionId);
   }
 
   async function reject(event, item) {
@@ -362,12 +468,12 @@ export default function TodayWorkspace() {
         revisionCreated = true;
         await reviewApplication.reviewCurrentVariant(item.platformVariantId);
       }
-      await reload();
+      await reload(item.origin);
       setRequestingId("");
       setChangeRequest("");
       setMessage({ type: "success", text: "SignalFlow revised the exact draft, preserved its exact media binding, and re-ran evidence/authenticity checks. The new revision is ready for your judgment." });
     } catch (error) {
-      await reload();
+      await reload(item.origin);
       setMessage({
         type: "error",
         text: error?.code === "stale_revision_context"
@@ -383,40 +489,54 @@ export default function TodayWorkspace() {
 
   const attentionWork = workState.filter((item) => item.priority === "attention");
   const progressWork = workState.filter((item) => item.priority !== "attention");
-  const inboxLoading = localDecisionStatus === "loading" || hostedDecisionStatus === "loading" || opportunityCount === null;
+  const inboxLoading = localDecisionStatus === "loading";
+  const sourcesLoading = hostedDecisionStatus === "loading" || opportunityCount === null;
+  const emptyDrafts = decisions.length === 0 && workState.length === 0 && comingUp.length === 0;
   const hostedLocked = hostedDecisionStatus === "error"
     && (hostedDecisionError?.status === 401 || hostedDecisionError?.code === "owner_session_required");
-  const allClear = !inboxLoading
+  const allClear = !focusedOpportunity && !inboxLoading && !sourcesLoading
     && localDecisionStatus === "ready"
     && hostedDecisionStatus === "ready"
-    && decisions.length === 0
-    && workState.length === 0
+    && emptyDrafts
     && opportunityCount === 0;
-  const showCaptureStarter = !inboxLoading && !allClear
-    && localDecisionStatus === "ready"
-    && decisions.length === 0
-    && workState.length === 0
-    && (opportunityCount === 0 || (hostedLocked && opportunityCount < 0));
+  const showCaptureStarter = !focusedOpportunity && !inboxLoading && !allClear
+    && localDecisionStatus === "ready" && emptyDrafts && !sourcesLoading && (opportunityCount === 0 || opportunityCount === -1);
 
   return (
-    <WorkspaceShell activeItem="today" statusLabel="Decision inbox, Personal Alpha" statusTone="ready">
-      <main className={styles.page} id="workspace-content">
+    <WorkspaceShell activeItem="today" statusLabel={null} showOwnerPanel={!focusedOpportunity && !retryNeedsOwner}>
+      <div className={styles.page}>
         <header className={styles.heading}>
           <div>
-            <p className={styles.eyebrow}>Today</p>
-            <h1>Only the decisions that need you.</h1>
-            <p>Everything here needs your judgment — nothing moves without it.</p>
+            <h1>Review drafts</h1>
+            <p>Approve the versions you want to use. Then copy the approved text to post yourself.</p>
           </div>
-          <Link className={styles.planLink} href="/plan">Advanced planning</Link>
+          <Link className={styles.planLink} href={focusedOpportunity ? "/today" : "/signals"}>{focusedOpportunity ? "All drafts" : "Capture a thought"}</Link>
         </header>
 
+        {retryNeedsOwner && (
+          <OwnerSessionUnlockPanel
+            knownLocked
+            title="Unlock to retry draft preparation"
+            description="Draft generation and checks require owner access."
+            onUnlocked={() => {
+              setRetryNeedsOwner(false);
+              setMessage({ type: "success", text: "Workspace unlocked. You can retry the draft now." });
+              void reloadHosted();
+            }}
+          />
+        )}
+
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
-        {hostedDecisionStatus === "error" && !hostedLocked && (
+        {hostedDecisionStatus === "error" && !hostedLocked && !focusedOpportunity && (
           <div className={`${styles.message} ${styles.message_error}`} role="alert">{hostedUnavailableText(hostedDecisionError)}</div>
         )}
 
         {inboxLoading && (
           <section className={styles.loading} aria-live="polite">Checking what needs your judgment…</section>
+        )}
+
+        {!inboxLoading && focusedOpportunity && emptyDrafts && localDecisionStatus === "ready" && (
+          <p className={styles.message} role="status">There are no drafts for this thought yet. <Link href={`/plan?opportunity=${encodeURIComponent(focusedOpportunity)}`}>Open its plan</Link></p>
         )}
 
         {!inboxLoading && (
@@ -435,22 +555,22 @@ export default function TodayWorkspace() {
             {[
               {
                 id: "attention",
-                label: "ATTENTION REQUIRED",
-                description: "These exact revisions have blocking evidence, authenticity, or boundary findings. Resolve or reject them before approval.",
+                label: "Needs changes",
+                description: "Resolve the issues below or reject the draft.",
                 items: decisions.filter((item) => item.reviewVerdict === "block"),
                 tone: "attention",
               },
               {
                 id: "approval",
-                label: "NEEDS APPROVAL",
-                description: "Checks are complete. Your judgment is the remaining gate for these exact revisions.",
+                label: "Awaiting approval",
+                description: "Read each draft before approving it.",
                 items: decisions.filter((item) => item.reviewVerdict !== "block"),
                 tone: "approval",
               },
             ].filter((group) => group.items.length > 0).map((group) => (
               <section className={styles.queue} aria-label={group.label.toLowerCase()} data-priority={group.tone} key={group.id}>
                 <div className={styles.queueHeader}>
-                  <div><span>{group.label}</span><p>{group.description}</p></div>
+                  <div><h2>{group.label}</h2><p>{group.description}</p></div>
                   <small>{group.items.length} decision{group.items.length === 1 ? "" : "s"}</small>
                 </div>
                 {group.items.map((item) => {
@@ -466,44 +586,34 @@ export default function TodayWorkspace() {
                     <ReviewState item={item} />
                   </div>
 
-                  <div className={styles.contextLine}>
-                    <span>Why this needs you</span>
-                    <p>{item.why}</p>
-                  </div>
-
-                  <div className={styles.storyContext}>
-                    <small>{item.sourceSignal?.headline || item.opportunity?.title || "Saved Signal"}</small>
-                    <strong>{item.strategy.title || item.strategy.selectedAngle.title}</strong>
-                    <p>{item.strategy.audienceTakeaway}</p>
-                  </div>
-
+                  <h3 className={styles.draftTitle}>{item.strategy.title || item.strategy.selectedAngle.title}</h3>
                   <RevisionPreview item={item} />
                   <TodayExactMediaPreview item={item} onState={handleMediaPreviewState} hostedPreviewAdapter={hostedPreviewAdapter} />
+                  {(blocked || item.warnings > 0) && <p className={styles.reviewNotice}>{item.why} See checks and source below.</p>}
 
                   {isRequesting ? (
                     <form className={styles.inlineForm} onSubmit={(event) => requestChange(event, item)}>
                       <label><span>WHAT SHOULD CHANGE?</span><textarea rows={3} maxLength={MAX_CHANGE_REQUEST_LENGTH} value={changeRequest} onChange={(event) => setChangeRequest(event.target.value)} placeholder="Make the opening less promotional, keep the architecture point, and shorten the ending." autoFocus /></label>
                       <div className={styles.formMeta}><small>SignalFlow will keep the destination, approved story plan, Voice snapshot, exact media binding and revision history, then re-run checks.</small><span>{changeRequest.length}/{MAX_CHANGE_REQUEST_LENGTH}</span></div>
-                      <div className={styles.formActions}><button type="button" onClick={() => { setRequestingId(""); setChangeRequest(""); }} disabled={busy}>Cancel</button><button type="submit" className={styles.primaryAction} disabled={busy || !changeRequest.trim()}>{busy ? "Revising + checking…" : "Request change"}</button></div>
+                      <div className={styles.formActions}><button type="button" onClick={() => { setRequestingId(""); setChangeRequest(""); }} disabled={busy}>Cancel</button><button type="submit" className={styles.primaryAction} disabled={Boolean(busyId) || !changeRequest.trim()}>{busy ? "Revising + checking…" : "Request change"}</button></div>
                     </form>
                   ) : isRejecting ? (
                     <form className={styles.inlineForm} onSubmit={(event) => reject(event, item)}>
                       <label><span>REJECTION NOTE · OPTIONAL</span><input value={rejectNote} onChange={(event) => setRejectNote(event.target.value)} placeholder="Why this exact revision should not be used" /></label>
-                      <div className={styles.formActions}><button type="button" onClick={() => { setRejectingId(""); setRejectNote(""); }} disabled={busy}>Cancel</button><button type="submit" disabled={busy}>{busy ? "Rejecting…" : "Reject exact revision"}</button></div>
+                      <div className={styles.formActions}><button type="button" onClick={() => { setRejectingId(""); setRejectNote(""); }} disabled={busy}>Cancel</button><button type="submit" disabled={Boolean(busyId)}>{busy ? "Rejecting…" : "Reject exact revision"}</button></div>
                     </form>
                   ) : (
                     <div className={styles.actions}>
                       <div className={styles.mainActions}>
-                        <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} onClick={() => approve(item)} disabled={busy || blocked || mediaApprovalBlocked}>{blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve"}</button>
-                        <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={busy}>Request change</button>
-                        <button type="button" className={styles.quietAction} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={busy}>Reject</button>
-                        <button type="button" className={styles.quietAction} onClick={() => copyExactText(item)} disabled={busy}>Copy text</button>
+                        <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} onClick={() => approve(item)} disabled={Boolean(busyId) || blocked || mediaApprovalBlocked}>{blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve"}</button>
+                        <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={Boolean(busyId)}>Request change</button>
+                        <button type="button" className={styles.quietAction} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={Boolean(busyId)}>Reject</button>
                       </div>
                     </div>
                   )}
 
-                  <details className={styles.details}>
-                    <summary>Details</summary>
+                  <details className={styles.details} open={blocked || undefined}>
+                    <summary>Checks and source</summary>
                     <div className={styles.detailsGrid}>
                       <section><span>SOURCE</span><strong>{item.sourceSignal?.headline || "Signal"}</strong><p>{item.sourceSignal?.summary || "Canonical source context is preserved with the decision."}</p></section>
                       {item.opportunity && <section><span>OPPORTUNITY</span><strong>{item.opportunity.title} · {item.opportunity.score}/100</strong><p>{item.opportunity.whyNow}</p></section>}
@@ -533,7 +643,9 @@ export default function TodayWorkspace() {
           </>
         )}
 
-        <TodayOpportunityQueue onStatus={setMessage} onCountChange={setOpportunityCount} />
+        {!inboxLoading && <TodayComingUpSection items={comingUp} onCopy={copyExactText} approvedRevisionId={approvedRevisionId} manualCopyRevisionId={manualCopyRevisionId} />}
+
+        {!focusedOpportunity && <TodayOpportunityQueue onStatus={setMessage} onCountChange={setOpportunityCount} />}
 
         {!inboxLoading && (
           <TodayWorkStateSection
@@ -545,8 +657,6 @@ export default function TodayWorkspace() {
             busyId={busyId}
           />
         )}
-
-        {!inboxLoading && <TodayComingUpSection items={comingUp} onCopy={copyExactText} />}
 
         {showCaptureStarter && (
           <section className={styles.empty}>
@@ -565,7 +675,7 @@ export default function TodayWorkspace() {
             <div><Link href="/signals">Capture a signal</Link><Link href="/plan">Open Plan</Link></div>
           </section>
         )}
-      </main>
+      </div>
     </WorkspaceShell>
   );
 }

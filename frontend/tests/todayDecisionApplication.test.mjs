@@ -310,19 +310,54 @@ test("Today Coming up projects only exact approved destination variants and neve
     status: "approved",
     updatedAt: T3,
   });
-  const comingUp = projectOwnerComingUp({
+  const approval = createPlatformVariantApproval({
+    platformVariantApprovalId: "approval-today-exact-copy",
+    workspaceId: WORKSPACE,
+    platformVariantId: fixture.variant.platformVariantId,
+    platformVariantRevisionId: fixture.revision.platformVariantRevisionId,
+    platformVariantReviewId: fixture.review.platformVariantReviewId,
+    destination: "linkedin",
+    decision: "approved",
+    decidedBy: "owner",
+    decidedAt: T3,
+  });
+  const input = {
     planningRecords: [fixture.strategy, fixture.piece, approvedVariant, fixture.revision],
     opportunityRecords: [fixture.opportunity],
     workspaceId: WORKSPACE,
-  });
+  };
+  const comingUp = projectOwnerComingUp({ ...input, reviewRecords: [fixture.review, approval] });
   assert.equal(comingUp.length, 1);
   assert.equal(comingUp[0].comingUpId, "coming-up:piece-today");
   assert.equal(comingUp[0].schedulingState, "not_scheduled");
   assert.equal(comingUp[0].destinations.length, 1);
   assert.equal(comingUp[0].destinations[0].destination, "linkedin");
   assert.equal(comingUp[0].destinations[0].platformVariantRevisionId, "revision-today-1");
+  assert.equal(comingUp[0].destinations[0].content, fixture.revision.content);
   assert.equal("scheduledAt" in comingUp[0], false);
   assert.equal("publishAt" in comingUp[0], false);
+
+  assert.equal(projectOwnerComingUp(input).length, 0, "status alone does not authorize copy");
+  const reviewAgedOut = { ...input, reviewRecords: [approval] };
+  assert.equal(projectOwnerComingUp(reviewAgedOut).length, 0);
+  assert.equal(projectOwnerWorkState(reviewAgedOut)[0].stage, "checks_pending");
+  assert.equal(projectOwnerWorkState(reviewAgedOut)[0].platformVariantRevisionId, fixture.revision.platformVariantRevisionId);
+
+  const supersededPlan = {
+    ...input,
+    planningRecords: [{ ...fixture.strategy, strategyRevision: 2 }, fixture.piece, approvedVariant, fixture.revision],
+    reviewRecords: [fixture.review, approval],
+  };
+  assert.equal(projectOwnerComingUp(supersededPlan).length, 0);
+  assert.equal(projectOwnerDecisions(supersededPlan).length, 0);
+  assert.equal(projectOwnerWorkState(supersededPlan)[0].stage, "planning_changed");
+
+  const newerReview = createPlatformVariantReview({
+    ...fixture.review,
+    platformVariantReviewId: "review-today-rechecked",
+    createdAt: T3,
+  });
+  assert.equal(projectOwnerComingUp({ ...input, reviewRecords: [fixture.review, approval, newerReview] }).length, 0);
 
   assert.equal(projectOwnerComingUp({
     planningRecords: records(fixture).planningRecords,

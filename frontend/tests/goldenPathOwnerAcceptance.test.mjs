@@ -5,6 +5,7 @@ import { createBrowserContentSignalApplication } from "../lib/application/browse
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication } from "../lib/application/browserTodayDecisionApplication.mjs";
+import { createBrowserPlatformGenerationApplication } from "../lib/application/browserPlatformGenerationApplication.mjs";
 import { createBrowserPlatformReviewApplication } from "../lib/application/browserPlatformReviewApplication.mjs";
 import { createBrowserPlatformChangeRequestApplication } from "../lib/application/browserPlatformChangeRequestApplication.mjs";
 import { createBrowserStyleMemoryApplication } from "../lib/application/browserStyleMemoryApplication.mjs";
@@ -423,4 +424,55 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   // the same browser-local application/domain/repository composition used by the product.
   assert.ok(inferenceCalls.some((call) => call.taskType === "platform_variant_revision"));
   assert.equal(countKinds(await reopenedPlanning.list()).PlatformVariantRevision, 4);
+});
+
+test("a timed-out destination can resume exact checks without regenerating successful work", async () => {
+  const storage = createStorage();
+  const callLog = [];
+  const fallback = createInferenceFetch(callLog);
+  let failGeneration = true;
+  let failCheck = true;
+  const fetchImpl = async (url, options) => {
+    const { task, input } = JSON.parse(options.body);
+    if (task.taskType === "platform_variant" && input.variant.destination === "x" && failGeneration) {
+      failGeneration = false;
+      return response({ ok: false, code: "provider_timeout", error: "Request timed out." }, 504);
+    }
+    if (task.taskType === "authenticity_critique" && input.revision.destination === "x" && failCheck) {
+      failCheck = false;
+      return response({ ok: false, code: "inference_route_unavailable", error: "Model temporarily unavailable." }, 503);
+    }
+    return fallback(url, options);
+  };
+
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  const today = createBrowserTodayDecisionApplication(options);
+  const generation = createBrowserPlatformGenerationApplication(options);
+  const reviews = createBrowserPlatformReviewApplication(options);
+
+  const prepared = await autopilot.prepareSignal(signal.signalId);
+  assert.equal(prepared.status, "partial_failure");
+  const partial = await today.listInbox();
+  const linkedin = partial.decisions.find((item) => item.destination === "linkedin");
+  const failed = partial.workState.find((item) => item.destination === "x");
+  assert.ok(linkedin);
+  assert.equal(failed.stage, "generation_failed");
+  assert.equal(failed.retryable, true);
+  assert.equal(partial.comingUp.length, 0);
+
+  const revision = await generation.generateVariant(failed.platformVariantId);
+  const checkCurrent = () => reviews.reviewRevision(failed.platformVariantId, revision.platformVariantRevisionId, {
+    expectedCurrentRevisionId: revision.platformVariantRevisionId,
+  });
+  await assert.rejects(checkCurrent, { code: "inference_route_unavailable" });
+  assert.equal((await today.listInbox()).workState.find((item) => item.destination === "x").stage, "checks_pending");
+  await checkCurrent();
+
+  const ready = await today.listInbox();
+  assert.equal(ready.decisions.find((item) => item.destination === "x").platformVariantRevisionId, revision.platformVariantRevisionId);
+  assert.equal(ready.decisions.find((item) => item.destination === "linkedin").platformVariantRevisionId, linkedin.platformVariantRevisionId);
+  assert.equal(ready.comingUp.length, 0);
+  assert.equal(callLog.filter((call) => call.taskType === "platform_variant" && call.destination === "linkedin").length, 1);
 });

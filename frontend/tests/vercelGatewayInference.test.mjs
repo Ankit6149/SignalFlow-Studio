@@ -67,8 +67,8 @@ test("every canonical GP2 intelligence route delegates hosted selection with req
   for (const route of routes) {
     const source = read(route);
     assert.match(source, /selectOperationalHostedInferenceProvider/);
-    assert.match(source, /readVercelRuntimeOidcToken/);
-    assert.match(source, /gatewayCredential = isOwner \? readVercelRuntimeOidcToken\(request, process\.env\) : ""/);
+    assert.match(source, /readVercelGatewayCredential/);
+    assert.match(source, /gatewayCredential = isOwner \? readVercelGatewayCredential\(request, process\.env\) : ""/);
     assert.match(source, /selected = await selectOperationalHostedInferenceProvider\(\{/);
     assert.match(source, /requestedProvider,/);
     assert.match(source, /env: process\.env,/);

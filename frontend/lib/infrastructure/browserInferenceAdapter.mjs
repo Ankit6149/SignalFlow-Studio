@@ -80,6 +80,7 @@ export function createBrowserInferenceAdapter({ fetchImpl } = {}) {
       if (!response.ok || !data?.ok) {
         const error = new Error(data?.error || `${route.label} failed (HTTP ${response.status}).`);
         error.code = data?.code || route.fallbackCode;
+        error.status = response.status;
         throw error;
       }
       return {

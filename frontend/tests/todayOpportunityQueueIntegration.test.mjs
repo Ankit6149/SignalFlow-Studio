@@ -59,7 +59,7 @@ test("Today renders the ranked opportunity queue without weakening exact review 
   assert.match(today, /import TodayOpportunityQueue from "\.\/TodayOpportunityQueue"/);
   assert.match(today, /const \[opportunityCount, setOpportunityCount\] = useState\(null\)/);
   assert.match(today, /<TodayOpportunityQueue onStatus=\{setMessage\} onCountChange=\{setOpportunityCount\} \/>/);
-  assert.match(today, /const inboxLoading = localDecisionStatus === "loading" \|\| hostedDecisionStatus === "loading" \|\| opportunityCount === null/);
+  assert.match(today, /const inboxLoading = localDecisionStatus === "loading";\s*const sourcesLoading = hostedDecisionStatus === "loading" \|\| opportunityCount === null/);
   assert.match(today, /localDecisionStatus === "ready"/);
   assert.match(today, /hostedDecisionStatus === "ready"/);
   assert.match(today, /decisions\.length === 0/);

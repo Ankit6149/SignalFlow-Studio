@@ -46,24 +46,34 @@ test("Gemini JSON calls bound thinking tokens so answers are not truncated", () 
   assert.match(gemini, /filter\(\(part\) => !part\?\.thought\)/);
 });
 
-test("GP1 intelligence routes name the owner-unlock recovery instead of a credential error", () => {
+test("GP1 intelligence routes preserve the distinction between locked and unconfigured", async () => {
+  const auth = read("app/api/_auth.js");
+  assert.match(auth, /if \(accessError\.status !== 401\) return accessError/);
+  assert.match(auth, /code: "owner_session_required"/);
+  assert.match(auth, /code: "owner_access_unconfigured"/);
   for (const route of ["opportunity", "strategy", "platform-variant", "platform-revision", "critic", "project-context"]) {
     const source = read(`app/api/intelligence/${route}/route.js`);
-    assert.match(source, /owner_session_required/, route);
-    assert.match(source, /Unlock owner access/, route);
+    assert.match(source, /requireOwnerAccess\(request\)/, route);
+    assert.match(source, /return ownerIntelligenceError\(accessError\)/, route);
   }
-  const shell = read("components/WorkspaceShell.js");
-  assert.match(shell, /activeItem === "signals"/);
-  assert.match(shell, /Unlock to let SignalFlow prepare work for you/);
 });
 
-test("approved GP1 drafts carry copyable exact text into Coming up", () => {
+test("copy and the selectable fallback are offered only for approved text", () => {
   const application = read("lib/application/todayDecisionApplication.mjs");
-  assert.match(application, /revisions\.get\(variant\.currentRevisionId\)\?\.content/);
+  const comingUp = application.slice(application.indexOf("export function projectOwnerComingUp"));
+  assert.match(comingUp, /currentDecisionState\(decisions, review\)\.approvalValid/);
+  assert.match(comingUp, /content: revision\.content/);
   const today = read("components/TodayWorkspace.js");
   assert.match(today, /Copy \{destinationLabel\(destination\.destination\)\} text/);
-  assert.match(today, /navigator\.clipboard\.writeText/);
-  assert.match(today, /Find it under Coming up to copy and post it/);
+  assert.match(today, /navigator\.clipboard\.writeText\(text\)/);
+  assert.match(today, /await hostedTodayClient\.listInbox/);
+  assert.match(today, /await todayApplication\.listComingUp/);
+  assert.match(today, /destination\.platformVariantRevisionId === source\.platformVariantRevisionId/);
+  assert.match(today, /approvedText\(destination\) === text/);
+  assert.match(today, /setManualCopyRevisionId\(source\.platformVariantRevisionId\)/);
+  assert.match(today, /readOnly\s+rows=\{5\}\s+value=\{text\}/);
+  assert.match(today, /input\?\.select\(\)/);
+  assert.doesNotMatch(today, /copyExactText\(item\)/);
 });
 
 test("the web app is installable as a PWA without caching API traffic", () => {

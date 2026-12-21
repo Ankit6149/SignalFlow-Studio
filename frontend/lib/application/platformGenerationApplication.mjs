@@ -169,8 +169,25 @@ export function createPlatformGenerationApplication({
     return assertOwned(normalizePlatformVariantRevision(stored));
   }
 
-  async function generateVariant(platformVariantId, { refresh = false } = {}) {
+  function staleGeneration() {
+    const error = new Error("This draft changed after the retry was shown. Review its current state before retrying.");
+    error.code = "stale_generation_context";
+    return error;
+  }
+
+  async function assertGenerationState(expected) {
+    const current = await requireVariant(expected.platformVariantId);
+    if (current.status !== expected.status || current.currentRevisionId !== expected.currentRevisionId
+      || current.updatedAt !== expected.updatedAt) throw staleGeneration();
+  }
+
+  async function generateVariant(platformVariantId, { refresh = false, expectedFailureUpdatedAt } = {}) {
     const variant = await requireVariant(platformVariantId);
+    const retryingFailure = expectedFailureUpdatedAt !== undefined;
+    if (retryingFailure && (variant.status !== VARIANT_STATUSES.FAILED
+      || variant.updatedAt !== expectedFailureUpdatedAt || variant.generationFailure?.retryable !== true)) {
+      throw staleGeneration();
+    }
     if (variant.status === VARIANT_STATUSES.OMITTED) {
       const error = new Error(`${variant.destination === "x" ? "X" : "LinkedIn"} is explicitly omitted by the approved campaign plan.`);
       error.code = "platform_variant_omitted";
@@ -233,7 +250,8 @@ export function createPlatformGenerationApplication({
       createdAt: now,
     });
 
-    await plans.upsert(normalizePlatformVariant({ ...variant, status: VARIANT_STATUSES.GENERATING, updatedAt: now }));
+    if (retryingFailure) await assertGenerationState(variant);
+    const generating = await plans.upsert(normalizePlatformVariant({ ...variant, status: VARIANT_STATUSES.GENERATING, updatedAt: now }));
     try {
       const result = await inference.execute({
         task,
@@ -271,10 +289,13 @@ export function createPlatformGenerationApplication({
         },
         createdAt: now,
       });
+      if (retryingFailure) await assertGenerationState(generating);
       const persistedRevision = await plans.upsert(revision);
+      if (retryingFailure) await assertGenerationState(generating);
       await plans.upsert(attachPlatformVariantRevision(variant, persistedRevision, now));
       return persistedRevision;
     } catch (error) {
+      if (retryingFailure) await assertGenerationState(generating);
       const normalizedError = normalizeProviderError(error);
       const failure = providerErrorPayload(normalizedError);
       const failedAt = appClock.now();

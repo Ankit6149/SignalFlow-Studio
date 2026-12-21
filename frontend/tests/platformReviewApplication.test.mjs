@@ -68,7 +68,7 @@ function opportunity() {
   });
 }
 
-async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter } = {}) {
+async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter, narrativeMemoryApplication } = {}) {
   const ids = createDeterministicIdService("review");
   const identityRepository = createMemoryIdentityRepository();
   const identityApplication = createIdentityApplication({
@@ -151,6 +151,7 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
     identityRepository,
     identityApplication,
     inferenceAdapter: adapter,
+    narrativeMemoryApplication,
     workspaceId: "local-personal",
     userId: "owner",
     clock: { now: () => NOW },
@@ -232,4 +233,61 @@ test("approval is impossible before critics and rejection pins the current exact
   const bundle = await application.getReviewBundle("variant-review");
   assert.equal(bundle.variant.status, "rejected");
   assert.equal(bundle.decision.platformVariantApprovalId, rejection.platformVariantApprovalId);
+});
+
+test("an exact check that finishes after an edit does not review or replace the new draft", async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { application, revision, reviewRepository } = await fixture({
+    inferenceAdapter: {
+      async execute({ task }) {
+        if (task.taskType === "authenticity_critique") {
+          started.resolve();
+          await release.promise;
+        }
+        return {
+          output: { verdict: "pass", summary: "Check passed for the original revision.", findings: [] },
+          provenance: { taskId: task.taskId, provider: "fixture", model: "fixture", routeKind: "remote", reviewedAt: NOW },
+        };
+      },
+    },
+  });
+  const checking = application.reviewRevision(revision.platformVariantId, revision.platformVariantRevisionId, {
+    expectedCurrentRevisionId: revision.platformVariantRevisionId,
+  });
+  await started.promise;
+  const edited = await application.editCurrentVariant(revision.platformVariantId, { content: "A newer saved draft." });
+  release.resolve();
+
+  await assert.rejects(checking, { code: "stale_revision_context" });
+  assert.equal((await reviewRepository.list()).length, 0);
+  assert.equal((await application.getReviewBundle(revision.platformVariantId)).revision.platformVariantRevisionId, edited.platformVariantRevisionId);
+});
+
+test("approval does not overwrite a revision edited while saving its approval", async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const removedMemory = [];
+  const { application, revision, reviewRepository } = await fixture({
+    narrativeMemoryApplication: {
+      async recordApprovedVariant() {
+        started.resolve();
+        await release.promise;
+        return { narrativeMemoryId: "pending-memory" };
+      },
+      async removeMemory(id) { removedMemory.push(id); },
+    },
+  });
+  await application.reviewCurrentVariant(revision.platformVariantId);
+  const approval = application.approveRevision(revision.platformVariantId, revision.platformVariantRevisionId, {
+    expectedCurrentRevisionId: revision.platformVariantRevisionId,
+  });
+  await started.promise;
+  const edited = await application.editCurrentVariant(revision.platformVariantId, { content: "Keep this newer draft." });
+  release.resolve();
+
+  await assert.rejects(approval, { code: "stale_revision_context" });
+  assert.deepEqual(removedMemory, ["pending-memory"]);
+  assert.equal((await reviewRepository.list()).filter((item) => item.kind === "PlatformVariantApproval").length, 0);
+  assert.equal((await application.getReviewBundle(revision.platformVariantId)).revision.platformVariantRevisionId, edited.platformVariantRevisionId);
 });

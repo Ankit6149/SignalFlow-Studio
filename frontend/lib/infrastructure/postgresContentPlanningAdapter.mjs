@@ -197,5 +197,23 @@ RETURNING *`, [
     return rows.length === 1;
   }
 
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove });
+  async function updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
+    const rows = resultRows(await db.query(`
+UPDATE sf_content_planning_records
+SET status = $4,
+    updated_at = ($5::text)::timestamptz,
+    record = record || jsonb_build_object('status', $4::text, 'updatedAt', $5::text)
+WHERE record_id = $1 AND workspace_id = $2
+  AND record_kind = 'PlatformVariant' AND status <> 'omitted'
+  AND record ->> 'currentRevisionId' = $3
+  AND (
+    status NOT IN ('approved', 'rejected')
+    OR updated_at < ($5::text)::timestamptz
+    OR (updated_at = ($5::text)::timestamptz AND (status = $4 OR $4 = 'rejected'))
+  )
+RETURNING record_id`, [id, scope, revisionId, status, updatedAt]));
+    return rows.length === 1;
+  }
+
+  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus });
 }

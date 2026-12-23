@@ -5,7 +5,7 @@ import {
   createProductionSignalOpportunityWorker,
 } from "../../../../lib/server/signalOpportunityWorkerDependencies.mjs";
 import { selectOperationalHostedInferenceProvider } from "../../../../lib/server/hostedInferenceProviderSelection.mjs";
-import { readVercelRuntimeOidcToken } from "../../../../lib/server/vercelRuntimeOidc.mjs";
+import { readVercelGatewayCredential } from "../../../../lib/server/vercelRuntimeOidc.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,8 +28,8 @@ export async function POST(request) {
   if (denied) return denied;
 
   try {
-    const runtimeOidc = readVercelRuntimeOidcToken(request, process.env);
-    const gatewayCredential = String(process.env.AI_GATEWAY_API_KEY || runtimeOidc || "").trim();
+    // Durable retries run in separate requests and can only use runtime credentials.
+    const gatewayCredential = readVercelGatewayCredential(null, process.env);
     const selectedProvider = await selectOperationalHostedInferenceProvider({
       env: process.env,
       gatewayCredential,

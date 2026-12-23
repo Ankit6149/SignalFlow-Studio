@@ -54,7 +54,7 @@ test("Vercel Gateway adapter preserves a safe provider-specific error code", asy
   );
 });
 
-test("every canonical GP2 intelligence route delegates hosted selection with request-scoped Vercel OIDC context", () => {
+test("every canonical GP2 intelligence route uses the shared Gateway credential and selected model", () => {
   const routes = [
     "app/api/intelligence/project-context/route.js",
     "app/api/intelligence/opportunity/route.js",
@@ -67,12 +67,16 @@ test("every canonical GP2 intelligence route delegates hosted selection with req
   for (const route of routes) {
     const source = read(route);
     assert.match(source, /selectOperationalHostedInferenceProvider/);
-    assert.match(source, /readVercelRuntimeOidcToken/);
-    assert.match(source, /gatewayCredential = isOwner \? readVercelRuntimeOidcToken\(request, process\.env\) : ""/);
+    assert.match(source, /readVercelGatewayCredential/);
+    assert.match(source, /gatewayCredential = isOwner \? readVercelGatewayCredential\(request, process\.env\) : ""/);
     assert.match(source, /selected = await selectOperationalHostedInferenceProvider\(\{/);
     assert.match(source, /requestedProvider,/);
+    assert.match(source, /requestedModel: body\?\.model,/);
     assert.match(source, /env: process\.env,/);
     assert.match(source, /gatewayCredential,/);
+    assert.match(source, /const \{ providerId, meta, model \} = selected/);
+    assert.match(source, /modelOverride: model,/);
+    assert.match(source, /provenance: \{[\s\S]*provider: providerId,\s*model,/);
     assert.match(source, /apiKey: providerId === "vercel_gateway" \? gatewayCredential : undefined/);
     assert.match(source, /assertInferenceRouteAllowed/);
     assert.match(source, /allowServerKey: isOwner/);

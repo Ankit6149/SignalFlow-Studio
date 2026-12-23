@@ -26,3 +26,7 @@ export function readVercelRuntimeOidcToken(request, env = process.env) {
 export function vercelRuntimeOidcAvailable(request, env = process.env) {
   return Boolean(readVercelRuntimeOidcToken(request, env));
 }
+
+export function readVercelGatewayCredential(request, env = process.env) {
+  return safeToken(env?.AI_GATEWAY_API_KEY) || readVercelRuntimeOidcToken(request, env);
+}

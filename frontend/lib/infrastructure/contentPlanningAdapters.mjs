@@ -6,6 +6,7 @@ import {
   normalizePlatformVariant,
 } from "../domain/contentPlanning.mjs";
 import { normalizePlatformVariantRevision } from "../domain/platformVariantRevisions.mjs";
+import { canApplyPlatformVariantDecisionStatus } from "../domain/platformVariantReviews.mjs";
 
 const SUPPORTED = new Set(["NarrativeStrategy", "ContentPiece", "PlatformVariant", "PlatformVariantRevision"]);
 
@@ -53,6 +54,13 @@ export function createMemoryContentPlanningRepository(initial = []) {
       assertSameOwner(records.get(key), record);
       records.set(key, record);
       return clone(record);
+    },
+    async updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
+      const current = records.get(id);
+      if (current?.kind !== "PlatformVariant" || current.currentRevisionId !== revisionId || current.status === "omitted") return false;
+      if (!canApplyPlatformVariantDecisionStatus(current, status, updatedAt)) return false;
+      records.set(id, normalizePlatformVariant({ ...current, status, updatedAt }));
+      return true;
     },
     async remove(id) { return records.delete(id); },
   });
@@ -102,7 +110,17 @@ export function createBrowserContentPlanningRepository({ getStorage, key = "sign
     write(next);
     return next.length !== items.length;
   }
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove });
+  async function updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
+    const items = readRaw().map(normalize);
+    const index = items.findIndex((item) => recordId(item) === id);
+    const current = items[index];
+    if (current?.kind !== "PlatformVariant" || current.currentRevisionId !== revisionId || current.status === "omitted") return false;
+    if (!canApplyPlatformVariantDecisionStatus(current, status, updatedAt)) return false;
+    items[index] = normalizePlatformVariant({ ...current, status, updatedAt });
+    write(items);
+    return true;
+  }
+  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus });
 }
 
 export function createStoreBackedContentPlanningRepository({ store, prefix = "content-plan/" } = {}) {

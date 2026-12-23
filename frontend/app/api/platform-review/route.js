@@ -77,6 +77,8 @@ function statusFor(error) {
   const code = String(error?.code || "");
   if ([
     "stale_revision_context",
+    "stale_review_context",
+    "stale_decision_context",
     "stale_planning_contract",
     "review_required",
     "review_blocked",
@@ -394,9 +396,12 @@ export async function POST(request) {
     }
 
     if (action === "approve_revision") {
+      if (platformVariantRevisionId !== expectedCurrentRevisionId) throw staleRevisionError();
+      const expectedReviewId = opaque(body.expectedReviewId, "expectedReviewId");
       await requireMediaSafeApproval(apps, platformVariantId, platformVariantRevisionId, body.visibleMedia);
       const approval = await apps.reviewApplication.approveRevision(platformVariantId, platformVariantRevisionId, {
         expectedCurrentRevisionId,
+        expectedReviewId,
         note: String(body.note || "").trim(),
       });
       return json({ ok: true, workspaceId: apps.workspaceId, action, approval });

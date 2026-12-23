@@ -149,6 +149,30 @@ export function createPlatformVariantReview(values = {}) {
   return normalizePlatformVariantReview(values);
 }
 
+export function selectLatestPlatformVariantReview(reviews) {
+  const [newest, next] = [...reviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Separate hosted requests can publish at the same timestamp. An ID cannot establish which checks supersede which.
+  return {
+    review: newest && newest.createdAt !== next?.createdAt ? newest : null,
+    latestCreatedAt: newest?.createdAt || null,
+  };
+}
+
+export function selectLatestPlatformVariantDecision(decisions) {
+  return [...decisions].sort((a, b) => (
+    b.decidedAt.localeCompare(a.decidedAt)
+    // A rejection wins when concurrent decisions cannot be ordered by time.
+    || Number(b.decision === APPROVAL_DECISIONS.REJECTED) - Number(a.decision === APPROVAL_DECISIONS.REJECTED)
+    || a.platformVariantApprovalId.localeCompare(b.platformVariantApprovalId)
+  ))[0] || null;
+}
+
+export function canApplyPlatformVariantDecisionStatus(current, status, decidedAt) {
+  if (!DECISION_VALUES.has(current.status)) return true;
+  return decidedAt > current.updatedAt
+    || (decidedAt === current.updatedAt && (current.status === status || status === APPROVAL_DECISIONS.REJECTED));
+}
+
 export function normalizePlatformVariantApproval(input = {}) {
   const parsed = input?.kind === "PlatformVariantApproval" && input?.schemaVersion
     ? parseDomainRecord(input, "PlatformVariantApproval")

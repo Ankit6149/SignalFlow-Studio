@@ -20,6 +20,8 @@ import {
   normalizePlatformVariantApproval,
   normalizePlatformVariantReview,
   reviewAllowsApproval,
+  selectLatestPlatformVariantDecision,
+  selectLatestPlatformVariantReview,
 } from "../domain/platformVariantReviews.mjs";
 import { IDENTITY_RECORD_KINDS, normalizeIdentityContextSnapshot } from "../domain/identityProfiles.mjs";
 import { createInferenceTask, INFERENCE_TASK_TYPES } from "../inference/inferenceTasks.mjs";
@@ -28,6 +30,18 @@ function required(value, field) {
   const normalized = String(value || "").trim();
   if (!normalized) throw new TypeError(`${field} is required.`);
   return normalized;
+}
+
+function staleRevisionError() {
+  const error = new Error("This review surface is stale because a newer current revision exists. Reload before making a judgment.");
+  error.code = "stale_revision_context";
+  return error;
+}
+
+function staleDecisionError() {
+  const error = new Error("A newer decision was saved for this draft. Review its current status before trying again.");
+  error.code = "stale_decision_context";
+  return error;
 }
 
 function criticProvenance(task, result, promptVersion, fallbackTime) {
@@ -100,11 +114,7 @@ export function createPlatformReviewApplication({
 
   function assertExpectedCurrent(variant, expectedCurrentRevisionId) {
     const expected = required(expectedCurrentRevisionId, "expectedCurrentRevisionId");
-    if (variant.currentRevisionId !== expected) {
-      const error = new Error("This review surface is stale because a newer current revision exists. Reload before making a judgment.");
-      error.code = "stale_revision_context";
-      throw error;
-    }
+    if (variant.currentRevisionId !== expected) throw staleRevisionError();
   }
 
   async function opportunityForStrategy(strategy) {
@@ -137,18 +147,38 @@ export function createPlatformReviewApplication({
     return (await reviews.list()).filter((record) => record.workspaceId === ownerWorkspaceId);
   }
 
-  async function latestReviewForRevision(revisionId) {
-    return (await reviewRecords())
+  function reviewStateForRevision(records, revisionId) {
+    const matching = records
       .filter((record) => record.kind === "PlatformVariantReview" && record.platformVariantRevisionId === revisionId)
-      .map(normalizePlatformVariantReview)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] || null;
+      .map(normalizePlatformVariantReview);
+    return selectLatestPlatformVariantReview(matching);
+  }
+
+  async function latestReviewForRevision(revisionId) {
+    return reviewStateForRevision(await reviewRecords(), revisionId).review;
+  }
+
+  function assertExpectedReview(review, expectedReviewId) {
+    if (review?.platformVariantReviewId !== expectedReviewId) {
+      const error = new Error("Checks for this draft changed. Review the updated findings before approving.");
+      error.code = "stale_review_context";
+      throw error;
+    }
   }
 
   async function latestDecisionForRevision(revisionId) {
-    return (await reviewRecords())
+    return decisionForRevision(await reviewRecords(), revisionId);
+  }
+
+  function decisionForRevision(records, revisionId) {
+    const decisions = records
       .filter((record) => record.kind === "PlatformVariantApproval" && record.platformVariantRevisionId === revisionId)
-      .map(normalizePlatformVariantApproval)
-      .sort((a, b) => b.decidedAt.localeCompare(a.decidedAt))[0] || null;
+      .map(normalizePlatformVariantApproval);
+    return selectLatestPlatformVariantDecision(decisions);
+  }
+
+  async function assertCurrentDecision(revisionId, approvalId) {
+    if ((await latestDecisionForRevision(revisionId))?.platformVariantApprovalId !== approvalId) throw staleDecisionError();
   }
 
   async function contextForRevision(platformVariantId, revisionId, { expectedCurrentRevisionId = null } = {}) {
@@ -179,10 +209,13 @@ export function createPlatformReviewApplication({
 
   async function reviewRevision(platformVariantId, platformVariantRevisionId, { refresh = false, expectedCurrentRevisionId } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
-    const existing = await latestReviewForRevision(context.revision.platformVariantRevisionId);
+    const { review: existing, latestCreatedAt } = reviewStateForRevision(await reviewRecords(), context.revision.platformVariantRevisionId);
     if (existing && !refresh) return existing;
 
     const now = appClock.now();
+    const createdAt = latestCreatedAt && latestCreatedAt >= now
+      ? new Date(Date.parse(latestCreatedAt) + 1).toISOString()
+      : now;
     const boundaryPrecheck = await identityApplication.evaluateBoundaries({
       text: context.revision.content,
       snapshotId: context.revision.identityContextSnapshotId,
@@ -226,6 +259,9 @@ export function createPlatformReviewApplication({
     });
     const authenticityResult = await inference.execute({ task: authenticityTask, input: commonInput });
 
+    if (expectedCurrentRevisionId) {
+      await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
+    }
     return reviews.upsert(createPlatformVariantReview({
       platformVariantReviewId: appIds.create("variant-review"),
       workspaceId: ownerWorkspaceId,
@@ -242,7 +278,7 @@ export function createPlatformReviewApplication({
       authenticity: authenticityResult.output,
       evidenceProvenance: criticProvenance(evidenceTask, evidenceResult, "evidence_critic_v1", now),
       authenticityProvenance: criticProvenance(authenticityTask, authenticityResult, "authenticity_critic_v1", now),
-      createdAt: now,
+      createdAt,
     }));
   }
 
@@ -279,9 +315,11 @@ export function createPlatformReviewApplication({
     return persisted;
   }
 
-  async function persistApproval(context, decision, note = "") {
-    const review = await latestReviewForRevision(context.revision.platformVariantRevisionId);
+  async function persistApproval(context, decision, { note, expectedCurrentRevisionId, expectedReviewId }) {
+    const revisionId = context.revision.platformVariantRevisionId;
+    const review = await latestReviewForRevision(revisionId);
     if (decision === APPROVAL_DECISIONS.APPROVED) {
+      if (expectedReviewId !== undefined) assertExpectedReview(review, required(expectedReviewId, "expectedReviewId"));
       if (!review) {
         const error = new Error("Run the evidence and authenticity checks on this exact revision before approving it.");
         error.code = "review_required";
@@ -293,7 +331,11 @@ export function createPlatformReviewApplication({
         throw error;
       }
     }
-    const now = appClock.now();
+    const previousDecision = await latestDecisionForRevision(revisionId);
+    const currentTime = appClock.now();
+    const now = previousDecision && previousDecision.decidedAt >= currentTime
+      ? new Date(Date.parse(previousDecision.decidedAt) + 1).toISOString()
+      : currentTime;
     const approvalRecord = createPlatformVariantApproval({
       platformVariantApprovalId: appIds.create("variant-approval"),
       workspaceId: ownerWorkspaceId,
@@ -320,29 +362,42 @@ export function createPlatformReviewApplication({
       });
     }
 
-    let persisted;
     try {
-      persisted = await reviews.upsert(approvalRecord);
+      if (expectedReviewId !== undefined) assertExpectedReview(await latestReviewForRevision(revisionId), approvalRecord.platformVariantReviewId);
+      if (expectedCurrentRevisionId) {
+        const currentVariant = await requireVariant(context.variant.platformVariantId);
+        assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
+      }
+      const persisted = await reviews.upsert(approvalRecord);
+      if (expectedReviewId !== undefined) assertExpectedReview(await latestReviewForRevision(revisionId), approvalRecord.platformVariantReviewId);
+      const currentVariant = await requireVariant(context.variant.platformVariantId);
+      if (expectedCurrentRevisionId) assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
+      await assertCurrentDecision(revisionId, approvalRecord.platformVariantApprovalId);
+      if (context.variant.currentRevisionId === revisionId && currentVariant.currentRevisionId === revisionId) {
+        const status = decision === APPROVAL_DECISIONS.APPROVED ? VARIANT_STATUSES.APPROVED : VARIANT_STATUSES.REJECTED;
+        if (typeof plans.updateCurrentVariantStatus === "function") {
+          if (!await plans.updateCurrentVariantStatus(currentVariant.platformVariantId, revisionId, status, now)) {
+            assertExpectedCurrent(await requireVariant(currentVariant.platformVariantId), revisionId);
+            throw staleDecisionError();
+          }
+        } else {
+          await plans.upsert(normalizePlatformVariant({ ...currentVariant, status, updatedAt: now }));
+        }
+        if (expectedReviewId !== undefined) assertExpectedReview(await latestReviewForRevision(revisionId), approvalRecord.platformVariantReviewId);
+        await assertCurrentDecision(revisionId, approvalRecord.platformVariantApprovalId);
+      }
+      return persisted;
     } catch (error) {
       if (derivedMemory?.narrativeMemoryId && narrativeMemoryApplication) {
         try { await narrativeMemoryApplication.removeMemory(derivedMemory.narrativeMemoryId); } catch {}
       }
       throw error;
     }
-
-    if (context.variant.currentRevisionId === context.revision.platformVariantRevisionId) {
-      await plans.upsert(normalizePlatformVariant({
-        ...context.variant,
-        status: decision === APPROVAL_DECISIONS.APPROVED ? VARIANT_STATUSES.APPROVED : VARIANT_STATUSES.REJECTED,
-        updatedAt: now,
-      }));
-    }
-    return persisted;
   }
 
-  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, note = "" } = {}) {
+  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, expectedReviewId, note = "" } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
-    return persistApproval(context, APPROVAL_DECISIONS.APPROVED, note);
+    return persistApproval(context, APPROVAL_DECISIONS.APPROVED, { note, expectedCurrentRevisionId, expectedReviewId });
   }
 
   async function approveCurrentVariant(platformVariantId, note = "") {
@@ -356,7 +411,7 @@ export function createPlatformReviewApplication({
 
   async function rejectRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, note = "" } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
-    return persistApproval(context, APPROVAL_DECISIONS.REJECTED, note);
+    return persistApproval(context, APPROVAL_DECISIONS.REJECTED, { note, expectedCurrentRevisionId });
   }
 
   async function rejectCurrentVariant(platformVariantId, note = "") {
@@ -440,14 +495,8 @@ export function createPlatformReviewApplication({
     const records = await reviewRecords();
     const currentStrategy = await planningRecord(variant.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
     return history.map((revision) => {
-      const review = records
-        .filter((record) => record.kind === "PlatformVariantReview" && record.platformVariantRevisionId === revision.platformVariantRevisionId)
-        .map(normalizePlatformVariantReview)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] || null;
-      const decision = records
-        .filter((record) => record.kind === "PlatformVariantApproval" && record.platformVariantRevisionId === revision.platformVariantRevisionId)
-        .map(normalizePlatformVariantApproval)
-        .sort((a, b) => b.decidedAt.localeCompare(a.decidedAt))[0] || null;
+      const { review } = reviewStateForRevision(records, revision.platformVariantRevisionId);
+      const decision = decisionForRevision(records, revision.platformVariantRevisionId);
       return {
         revision,
         review,

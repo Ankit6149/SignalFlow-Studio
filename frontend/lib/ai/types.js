@@ -1,5 +1,7 @@
 import { isPublicHostedMode } from "../hostedMode.js";
 
+export const DEFAULT_VERCEL_GATEWAY_MODEL = "google/gemini-2.5-flash-lite";
+
 // DEFAULT_MODEL_NAME applies only to the configured default provider.
 // Applying it to every provider made OpenAI/Claude/etc. report (and call)
 // a Gemini model name whenever the default provider was Gemini.
@@ -35,7 +37,7 @@ export const PROVIDERS = {
     isLocal: false,
     isFree: false,
     isConfigured: () => Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN),
-    defaultModel: process.env.VERCEL_AI_GATEWAY_MODEL || "google/gemini-2.5-flash-lite",
+    defaultModel: String(process.env.VERCEL_AI_GATEWAY_MODEL || "").trim() || DEFAULT_VERCEL_GATEWAY_MODEL,
     requiredEnv: ["AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN"],
     canTest: true,
     supportsTemporaryKey: true

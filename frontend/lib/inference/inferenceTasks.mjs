@@ -100,18 +100,22 @@ export function normalizeInferenceTask(input = {}) {
   return createInferenceTask(input);
 }
 
+export function assertRemoteInferenceAllowed(dataClassification) {
+  if (REMOTE_DENIED.has(dataClassification)) {
+    const error = new Error(
+      `${dataClassification} content cannot be sent to a remote inference provider. Use a permitted local/private route or change the signal privacy classification deliberately.`,
+    );
+    error.code = "inference_privacy_route_denied";
+    throw error;
+  }
+}
+
 export function assertInferenceRouteAllowed(taskInput, { provider, isLocal = false } = {}) {
   const task = normalizeInferenceTask(taskInput);
   const providerId = text(provider, "", 80).toLowerCase();
   if (!providerId) throw new TypeError("Inference route requires a provider ID.");
   const routeKind = isLocal ? INFERENCE_ROUTE_KINDS.LOCAL : INFERENCE_ROUTE_KINDS.REMOTE;
-  if (routeKind === INFERENCE_ROUTE_KINDS.REMOTE && REMOTE_DENIED.has(task.dataClassification)) {
-    const error = new Error(
-      `${task.dataClassification} content cannot be sent to a remote inference provider. Use a permitted local/private route or change the signal privacy classification deliberately.`,
-    );
-    error.code = "inference_privacy_route_denied";
-    throw error;
-  }
+  if (routeKind === INFERENCE_ROUTE_KINDS.REMOTE) assertRemoteInferenceAllowed(task.dataClassification);
   return { task, provider: providerId, routeKind };
 }
 

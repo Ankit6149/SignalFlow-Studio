@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createHostedMediaPreviewReceiptService } from "../lib/server/hostedMediaPreviewReceipt.mjs";
 import { createBrowserHostedExactMediaPreviewAdapter } from "../lib/infrastructure/browserHostedExactMediaPreviewAdapter.mjs";
+import { createBrowserHostedPlatformReviewClient } from "../lib/infrastructure/browserHostedPlatformReviewClient.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SECRET = "signalflow-test-preview-receipt-secret-2026";
@@ -125,7 +127,95 @@ test("hosted review API verifies every visible media binding and guards stale ed
   assert.match(route, /deferredCount/);
   assert.match(route, /required_media_pending/);
   assert.match(route, /requireRequiredMediaBound/);
+  assert.match(route, /"stale_review_context",/);
+  assert.match(route, /const expectedReviewId = opaque\(body\.expectedReviewId, "expectedReviewId"\);[\s\S]*?expectedCurrentRevisionId,\s*expectedReviewId,/);
   assert.doesNotMatch(route, /presign|signedUrl|objectKey|storageRef/);
+});
+
+test("hosted approval sends the visible review ID and carries a stale review conflict to the UI", async () => {
+  const client = createBrowserHostedPlatformReviewClient({
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "/api/platform-review");
+      assert.deepEqual(JSON.parse(options.body), {
+        action: "approve_revision",
+        platformVariantId: "variant-1",
+        platformVariantRevisionId: "revision-1",
+        expectedCurrentRevisionId: "revision-1",
+        expectedReviewId: "review-on-screen",
+        visibleMedia: [],
+        note: "",
+      });
+      return Response.json({ ok: false, code: "stale_review_context", error: "Checks changed." }, { status: 409 });
+    },
+  });
+  await assert.rejects(() => client.approveRevision("variant-1", "revision-1", {
+    expectedCurrentRevisionId: "revision-1",
+    expectedReviewId: "review-on-screen",
+  }), { code: "stale_review_context", status: 409 });
+});
+
+test("hosted approval rejects a historical target even with a current revision token", async () => {
+  const routeUrl = new URL("../app/api/platform-review/route.js", import.meta.url);
+  const modules = new Map([
+    ["../_auth", "export function requireOwnerAccess() { return null; }"],
+    ["../../../lib/server/hostedPlatformReviewDependencies.mjs", `
+      export function createProductionHostedPlatformReviewApplications() {
+        return {
+          workspaceId: 'fixture',
+          contentPlanningRepository: { async get() { return null; } },
+          reviewApplication: {
+            async getReviewBundleForRevision() {
+              return { revision: { narrativeStrategyId: 'fixture-strategy', mediaBindings: [] } };
+            },
+            async approveRevision(variantId, revisionId, { expectedReviewId }) {
+              if (expectedReviewId !== 'visible-review') throw Object.assign(new Error('Checks changed.'), { code: 'stale_review_context' });
+              return { platformVariantId: variantId, platformVariantRevisionId: revisionId, platformVariantReviewId: expectedReviewId };
+            },
+          },
+        };
+      }`],
+  ]);
+  const hooks = registerHooks({
+    load(url, context, nextLoad) {
+      return nextLoad(url, url === routeUrl.href ? { ...context, format: "module" } : context);
+    },
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL === routeUrl.href && modules.has(specifier)) {
+        return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(modules.get(specifier))}` };
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  let POST;
+  try {
+    ({ POST } = await import(routeUrl));
+  } finally {
+    hooks.deregister();
+  }
+  const request = (overrides) => POST(new Request("http://localhost/api/platform-review", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      action: "approve_revision",
+      platformVariantId: "fixture-variant",
+      platformVariantRevisionId: "current-revision",
+      expectedCurrentRevisionId: "current-revision",
+      expectedReviewId: "visible-review",
+      ...overrides,
+    }),
+  }));
+
+  const mismatched = await request({ platformVariantRevisionId: "historical-revision" });
+  assert.equal(mismatched.status, 409);
+  assert.equal((await mismatched.json()).code, "stale_revision_context");
+  const missing = await request({ expectedReviewId: undefined });
+  assert.equal(missing.status, 400);
+  const stale = await request({ expectedReviewId: "old-review" });
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).code, "stale_review_context");
+  const exact = await request();
+  assert.equal(exact.status, 200);
+  assert.equal((await exact.json()).approval.platformVariantReviewId, "visible-review");
 });
 
 test("hosted review GET reconstructs canonical review state while generation keeps its persisted success bundle", () => {

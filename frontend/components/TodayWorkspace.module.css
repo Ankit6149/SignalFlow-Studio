@@ -36,3 +36,49 @@
 .empty { padding: 1.6rem 0; }
 .empty h2 { font-size: 1.125rem; font-weight: 650; line-height: 1.3; }
 .queueHeader span { font-size: 0.78rem; }
+
+/* Keep the text and its decision together at a comfortable reading width. */
+.page { width: min(58rem, 100%); margin-inline: auto; padding-top: clamp(1.1rem, 4vw, 3rem); overflow-wrap: anywhere; }
+.heading { align-items: flex-start; }
+.heading h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); letter-spacing: -.025em; }
+.heading p:last-child { margin-top: .55rem; }
+.heading p:last-child,
+.queueHeader p,
+.message,
+.details summary { font-size: .875rem; color: #565d66; }
+.queueHeader h2,
+.draftTitle,
+.comingUpCopy h3 { font-family: "DM Sans", system-ui, sans-serif; font-size: 1.15rem; line-height: 1.25; margin: 0; }
+.draftTitle { margin-top: .65rem; }
+.revisionCopy,
+.threadPreview { font-size: 1rem; line-height: 1.55; }
+.reviewNotice { color: #705014; font-size: .875rem; margin: .75rem 0 0; }
+.decisionMeta > div:first-child > span,
+.reviewState span,
+.detailsGrid section strong,
+.detailsGrid section p,
+.findings p { font-size: .8125rem; }
+.destination { font-size: .9rem !important; }
+.mainActions { flex-wrap: wrap; }
+.mainActions button,
+.formActions button,
+.workStateActions button,
+.planLink { min-height: 2.75rem; font-size: .875rem; }
+.details summary { display: list-item; min-height: 2.75rem; padding-block: .65rem; }
+.comingUpSection { margin-block: 1.5rem; }
+.comingUpCard { display: block; padding: 1rem; background: #fff; }
+.comingUpDestinations { display: grid; gap: .7rem; margin-top: .7rem; }
+.comingUpDestinations > div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .75rem; border-top: 1px solid #dedbd3; padding-top: .6rem; }
+.comingUpDestinations > div > span { flex: 1 1 8rem; border: 0; padding: 0; font-size: .875rem; }
+.comingUpDestinations button { min-height: 2.75rem; padding: .55rem .8rem; border: 1px solid #24231f; border-radius: .5rem; background: #24231f; color: #fff; font: inherit; font-size: .875rem; font-weight: 650; cursor: pointer; }
+.comingUpDestinations .manualTextButton { background: #fff; color: #565d66; border-color: #b8b8b2; }
+.page :is(button, a, textarea, input, summary):focus-visible { outline: 2px solid #785a18; outline-offset: 3px; }
+.comingUpDestinations textarea { width: 100%; min-height: 7rem; padding: .65rem .75rem; border: 1px solid #b8b8b2; border-radius: .5rem; color: #16181d; background: #fff; font: inherit; line-height: 1.55; resize: vertical; }
+.comingUpCard > .approvedPlanLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: .45rem;
+  font-size: .875rem;
+  text-decoration: underline;
+}

@@ -1,128 +1,102 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
 
-const componentUrl = new URL("../components/SignalsWorkspace.js", import.meta.url);
+const component = await readFile(new URL("../components/SignalsWorkspace.js", import.meta.url), "utf8");
 
-async function source() {
-  return readFile(componentUrl, "utf8");
-}
-
-function exampleSignal(text) {
-  const match = text.match(/const EXAMPLE_SIGNAL = "([^"]+)";/);
-  assert.ok(match, "EXAMPLE_SIGNAL constant is defined");
-  return match[1];
-}
-
-function stripSection(text) {
-  const start = text.indexOf('aria-labelledby="how-signalflow-works-title"');
-  assert.notEqual(start, -1, "how-it-works strip is rendered");
-  const end = text.indexOf("</section>", start);
-  assert.notEqual(end, -1, "how-it-works strip closes");
-  return text.slice(start, end);
-}
-
-test("Use an example sits beside the Manual intake heading, outside the save form", async () => {
-  const text = await source();
-  assert.match(text, /<span>Manual intake<\/span>/);
-  assert.match(text, /<button type="button" className=\{styles\.quietButton\} onClick=\{useExampleSignal\}/);
-  assert.match(text, />Use an example<\/button>/);
-  const headingIndex = text.indexOf("Manual intake");
-  const buttonIndex = text.indexOf("Use an example");
-  const formIndex = text.indexOf("<form onSubmit={submitSignal}");
-  assert.ok(headingIndex > -1 && buttonIndex > headingIndex, "example button follows the Manual intake heading");
-  assert.ok(formIndex > buttonIndex, "example button is outside the save form, so it cannot submit it");
-});
-
-test("Use an example prefills the textarea and focuses it without saving", async () => {
-  const text = await source();
-  const handlerStart = text.indexOf("function useExampleSignal()");
-  assert.notEqual(handlerStart, -1);
-  const handler = text.slice(handlerStart, text.indexOf("async function submitSignal", handlerStart));
+test("the example fills and focuses the thought without submitting it or overwriting an entry", () => {
+  const handler = component.slice(component.indexOf("function useExampleSignal()"), component.indexOf("async function submitSignal"));
+  assert.match(handler, /if \(form\.thought\.trim\(\)\) return;/);
   assert.match(handler, /updateForm\("thought", EXAMPLE_SIGNAL\)/);
   assert.match(handler, /thoughtInputRef\.current\?\.focus\(\)/);
-  assert.doesNotMatch(handler, /createManualSignal|submitSignal|prepareSignal|evaluateSignal/);
-  assert.match(text, /const thoughtInputRef = useRef\(null\)/);
-  assert.match(text, /<textarea ref=\{thoughtInputRef\} value=\{form\.thought\}/);
+  assert.doesNotMatch(handler, /createManualSignal|prepareSignal|evaluateSignal/);
+  assert.match(component, /<button type="button"[^>]+onClick=\{useExampleSignal\}[^\n]*>Use an example/);
+  assert.match(component, /<label htmlFor="signal-thought">What happened\?/);
+  assert.match(component, /<textarea id="signal-thought" ref=\{thoughtInputRef\} value=\{form\.thought\}/);
 });
 
-test("Use an example never overwrites text the user already typed", async () => {
-  const text = await source();
-  assert.match(text, /disabled=\{busy \|\| form\.thought\.trim\(\)\.length > 0\}/);
-  const handlerStart = text.indexOf("function useExampleSignal()");
-  const handler = text.slice(handlerStart, text.indexOf("async function submitSignal", handlerStart));
-  assert.match(handler, /if \(form\.thought\.trim\(\)\) return;/);
-});
-
-test("the example is a short first-person engineering lesson with no invented metrics", async () => {
-  const text = await source();
-  const example = exampleSignal(text);
-  const sentences = example.split(/[.!?]+/).map((part) => part.trim()).filter(Boolean);
-  assert.ok(sentences.length >= 2 && sentences.length <= 3, `expected 2-3 sentences, got ${sentences.length}`);
+test("the example is a short first-person lesson", () => {
+  const [, example] = component.match(/const EXAMPLE_SIGNAL = "([^"]+)";/);
   assert.match(example, /^I /);
-  assert.match(example, /\bI\b/);
-  assert.doesNotMatch(example, /\d|%/);
-  assert.doesNotMatch(example, /users|customers|revenue|followers/i);
+  assert.equal(example.split(/[.!?]+/).filter((part) => part.trim()).length, 3);
+  assert.doesNotMatch(example, /\d|%|users|customers|revenue|followers/i);
 });
 
-test("the how-it-works strip shows only when no Signals are saved yet", async () => {
-  const text = await source();
-  assert.match(text, /\{signals\.length === 0 && \(/);
-  const gateIndex = text.indexOf("{signals.length === 0 && (");
-  const stripIndex = text.indexOf('id="how-signalflow-works-title"');
-  const formIndex = text.indexOf("<form onSubmit={submitSignal}");
-  assert.ok(stripIndex > gateIndex, "strip is inside the zero-signals gate");
-  assert.ok(formIndex > stripIndex, "strip sits above the capture form");
-  assert.match(text, />How SignalFlow works</);
-  assert.doesNotMatch(text, /\{visibleSignals\.length === 0 && \(\s*<section[^>]*how-signalflow-works-title/);
+test("saving stays local and focuses the saved thought even after a different history filter", () => {
+  const save = component.slice(component.indexOf("async function submitSignal"), component.indexOf("async function runAction"));
+  assert.match(save, /const saved = await application\.createManualSignal/);
+  assert.match(save, /setLibraryFilters\(DEFAULT_LIBRARY_FILTERS\)/);
+  assert.match(save, /setFocusSignalId\(saved\.signalId\)/);
+  assert.doesNotMatch(save, /prepareSignal|evaluateSignal|checkOwnerSession/);
+  assert.match(component, /focusedSignalRef\.current\.focus\(\)/);
+  assert.match(component, /<button type="submit" disabled=\{busy\}>Save thought/);
 });
 
-test("the strip numbers the four steps in order and marks step 1 as current", async () => {
-  const text = await source();
-  const strip = stripSection(text);
-  const steps = [
-    "1. Capture what happened",
-    "2. Prepare for review",
-    "3. Approve in Today",
-    "4. Copy and post it",
+test("draft requirements are visible and optional details stay collapsed", () => {
+  assert.match(component, /Drafting requires owner access and a configured model/);
+  assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Privacy and optional details/);
+  assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Filter saved thoughts/);
+  assert.doesNotMatch(component, /className=\{styles\.stats\}|id="workspace-content"/);
+});
+
+test("saved thoughts reopen reviewable and approved drafts from the local inbox after refresh", () => {
+  const load = component.slice(component.indexOf("const reload = useCallback"), component.indexOf("const projectOptions"));
+  assert.match(load, /todayApplication\.listInbox\(\)\.catch\(\(\) => null\)/);
+  assert.match(load, /setReviewInbox\(inbox\)/);
+  assert.doesNotMatch(load, /prepareSignal|checkOwnerSession|evaluateSignal/);
+  assert.match(component, /indexSignalReviewOpportunities\(newestFirst, reviewInbox\)/);
+  assert.match(component, /reviewOpportunityBySignalId\.get\(signal\.signalId\)/);
+  assert.match(component, /isActive && reviewOpportunityId\s*\? \{ href: reviewHref\(reviewOpportunityId\)/);
+  assert.match(component, /feedback\?\.href \? feedback : savedReview/);
+  assert.match(component, /href=\{nextAction\.href\}>\{nextAction\.label\}<\/Link>/);
+});
+
+function inboxDecision(opportunityId, signalId) {
+  return { opportunity: { opportunityId }, sourceSignal: signalId ? { signalId } : null };
+}
+
+test("review and copy recovery bind the exact reviewed source even when another source sorts first", () => {
+  const opportunities = [
+    { opportunityId: "grouped", signalIds: ["a-secondary", "first", "second"] },
+    { opportunityId: "second-own", signalIds: ["second"] },
   ];
-  let previous = -1;
-  for (const step of steps) {
-    const index = strip.indexOf(step);
-    assert.ok(index > previous, `step in order: ${step}`);
-    previous = index;
+  const inbox = {
+    decisions: [inboxDecision("grouped", "first"), inboxDecision("second-own", "second"), inboxDecision("orphaned", "first")],
+    comingUp: [{ opportunityId: "grouped", destinations: [{ sourceSignalId: "first" }] }],
+  };
+  assert.deepEqual(
+    indexSignalReviewOpportunities(opportunities, inbox),
+    new Map([["first", "grouped"], ["second", "second-own"]]),
+  );
+  assert.deepEqual(
+    indexSignalReviewOpportunities(opportunities, { comingUp: inbox.comingUp }),
+    new Map([["first", "grouped"]]),
+  );
+  for (const source of ["second", "unrelated", null]) {
+    const conflictedInbox = { ...inbox, decisions: [...inbox.decisions, inboxDecision("grouped", source)] };
+    assert.deepEqual(indexSignalReviewOpportunities(opportunities, conflictedInbox), new Map([["second", "second-own"]]));
   }
-  const stepOne = strip.slice(strip.indexOf('aria-current="step"'), strip.indexOf("2. Prepare for review"));
-  assert.match(stepOne, /1\. Capture what happened/);
-  assert.match(stepOne, /you are here/);
-  assert.match(stepOne, /<u>1\. Capture what happened<\/u>/);
 });
 
-test("the strip notes Voice is one click with defaults and links to Voice and Today", async () => {
-  const text = await source();
-  const strip = stripSection(text);
-  assert.match(strip, /<Link href="\/voice">/);
-  assert.match(strip, /<Link href="\/today">/);
-  assert.match(strip, /one click/);
-  assert.match(strip, /defaults are fine to start/);
+test("recovery chooses the newest reviewable opportunity and skips thoughts with no inbox entry", () => {
+  const opportunities = [
+    { opportunityId: "new-unprepared", signalIds: ["first"] },
+    { opportunityId: "recent-review", signalIds: ["first"] },
+    { opportunityId: "old-review", signalIds: ["first"] },
+    { opportunityId: "unprepared", signalIds: ["second"] },
+  ];
+  assert.deepEqual(
+    indexSignalReviewOpportunities(opportunities, {
+      decisions: [inboxDecision("recent-review", "first"), inboxDecision("old-review", "first"), inboxDecision("unprepared", "unrelated")],
+    }),
+    new Map([["first", "recent-review"]]),
+  );
+  assert.deepEqual(indexSignalReviewOpportunities(opportunities, null), new Map());
 });
 
-test("the strip ends with the concrete next action and uses plain words only", async () => {
-  const text = await source();
-  const strip = stripSection(text);
-  const stepFourIndex = strip.indexOf("4. Copy and post it");
-  const nextAction = strip.slice(strip.indexOf("Start now:"));
-  assert.ok(strip.indexOf("Start now:") > stepFourIndex, "next action comes after step 4");
-  assert.match(nextAction, /write yours in the box below/);
-  assert.match(nextAction, /Use an example/);
-  assert.doesNotMatch(strip, /Opportunit|canonical|intake|provenance|inference|autopilot/i);
-});
-
-test("existing save and prepare behavior stays in place for first-run users", async () => {
-  const text = await source();
-  assert.match(text, /application\.createManualSignal/);
-  assert.match(text, /"Save signal"/);
-  assert.match(text, /No AI call to save/);
-  assert.match(text, /autopilotApplication\.prepareSignal\(signalId,\s*\{\s*onStage/);
-  assert.match(text, /Prepare for review/);
+test("Capture reads the saved classification and checks privacy before requesting owner access", () => {
+  const action = component.slice(component.indexOf("async function runDraftAction"), component.indexOf("async function prepareForReview"));
+  assert.match(action, /await application\.readSignal\(signalId\)[\s\S]*assertRemoteInferenceAllowed\(signal\.privacyClassification\)[\s\S]*await checkOwnerSession\(\)/);
+  assert.match(component, /inference_privacy_route_denied[\s\S]*Your thought is saved and kept in this browser/);
 });

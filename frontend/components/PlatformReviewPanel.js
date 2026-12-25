@@ -91,7 +91,7 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
       if (successText) setMessage({ type: "success", text: successText });
       return result;
     } catch (error) {
-      if (error?.code === "stale_revision_context") {
+      if (["stale_revision_context", "stale_review_context", "stale_decision_context"].includes(error?.code)) {
         await onChanged?.();
         await reload();
       }
@@ -171,6 +171,7 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
       "approve",
       () => reviewApplication.approveRevision(variant.platformVariantId, revision.platformVariantRevisionId, {
         expectedCurrentRevisionId: revision.platformVariantRevisionId,
+        expectedReviewId: review.platformVariantReviewId,
       }),
       revision.mediaBindings?.length
         ? "This exact visible text + media revision is approved. A later text or media change requires a new review and approval."

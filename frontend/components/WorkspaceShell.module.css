@@ -57,14 +57,13 @@
 
 .navigation { flex: 1 1 auto; min-height: 0; padding: 1rem 0; overflow-y: auto; scrollbar-width: thin; }
 .navGroup + .navGroup { margin-top: 1.35rem; }
-.navGroup > p {
-  margin: 0 0 .42rem;
-  padding: 0 .55rem;
-  color: var(--faint);
-  font-size: .56rem;
-  font-weight: 820;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+.navGroup > summary {
+  min-height: 2.75rem;
+  padding: .7rem .55rem;
+  color: var(--ink-soft);
+  font-size: .82rem;
+  font-weight: 650;
+  cursor: pointer;
 }
 .navGroup > div { display: grid; gap: .1rem; }
 .navItem {
@@ -181,7 +180,7 @@
 .workspaceCanvas textarea,
 .workspaceCanvas select { font-family: "DM Sans", system-ui, sans-serif; }
 .mobileHeader, .backdrop { display: none; }
-.shell button:focus-visible, .shell a:focus-visible, .shell input:focus-visible, .shell select:focus-visible, .shell textarea:focus-visible { outline: 2px solid #7a611c; outline-offset: 2px; }
+.shell button:focus-visible, .shell a:focus-visible, .shell summary:focus-visible, .shell input:focus-visible, .shell select:focus-visible, .shell textarea:focus-visible { outline: 2px solid #7a611c; outline-offset: 2px; }
 
 @media (max-width: 1100px) and (min-width: 981px) {
   .shell { grid-template-columns: 13.6rem minmax(0, 1fr); }
@@ -205,7 +204,7 @@
     backdrop-filter: blur(14px);
   }
   .menuButton {
-    min-height: 2.25rem;
+    min-height: 2.75rem;
     padding: 0 .72rem;
     border: 1px solid var(--line);
     border-radius: .58rem;
@@ -226,16 +225,31 @@
     inset: 0 auto 0 0;
     width: min(18.5rem, calc(100vw - 2.5rem));
     transform: translateX(-105%);
+    visibility: hidden;
     transition: transform .18s ease;
     box-shadow: 1rem 0 3rem rgba(24,23,20,.12);
   }
-  .railOpen { transform: none; }
+  .railOpen { transform: none; visibility: visible; }
+  .closeButton {
+    align-self: flex-start;
+    min-height: 2.75rem;
+    padding: .5rem .7rem;
+    margin-bottom: .75rem;
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: .875rem;
+    cursor: pointer;
+  }
   .backdrop { position: fixed; z-index: 95; inset: 0; display: block; border: 0; background: rgba(24,23,20,.3); }
   .mainColumn { height: auto; min-height: calc(100dvh - 3.7rem); }
   .mainColumn[data-flow-visible="false"] { min-height: calc(100dvh - 3.7rem); }
   .flowBar { grid-template-columns: 1fr; padding: .66rem .85rem; gap: .45rem; }
   .flowTitle small { display: none; }
   .flowSteps { overflow-x: auto; grid-template-columns: repeat(5,minmax(6.7rem,1fr)); border-left: 0; scrollbar-width: thin; }
+  html:has(.shell) { scroll-padding-top: 4.2rem; }
   .workspaceCanvas { overflow: visible; }
 }
 

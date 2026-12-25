@@ -127,7 +127,7 @@ export default function PlanWorkspace() {
 
   return (
     <WorkspaceShell activeItem="plan" statusLabel="Editorial planning, Personal Alpha" statusTone="ready">
-      <main className={styles.page} id="workspace-content">
+      <div className={styles.page}>
         <header className={styles.heading}>
           <div>
             <p className={styles.eyebrow}>Plan</p>
@@ -287,7 +287,7 @@ export default function PlanWorkspace() {
             )}
           </div>
         )}
-      </main>
+      </div>
     </WorkspaceShell>
   );
 }

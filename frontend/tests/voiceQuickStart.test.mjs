@@ -34,11 +34,11 @@ test("quick-start button uses the existing save handler and busy state", () => {
   assert.match(ui, /<button type="submit" disabled=\{busy\}>\{busy \? "Saving…" : "Save Voice"\}<\/button>/);
 });
 
-test("returnTo continue behavior is untouched", () => {
-  assert.match(ui, /const \[returnTo, setReturnTo\] = useState\(""\);/);
-  assert.match(ui, /new URLSearchParams\(window\.location\.search\)\.get\("returnTo"\)/);
+test("Voice returns to an allowlisted workspace and can focus the saved thought", () => {
+  assert.match(ui, /const params = useSearchParams\(\)/);
+  assert.match(ui, /const target = params\.get\("returnTo"\)/);
   assert.match(ui, /\["\/signals", "\/today", "\/plan"\]\.includes\(target\)/);
   assert.match(ui, /\{returnTo && !justSaved &&/);
-  assert.match(ui, /\{returnTo && justSaved && <div className=\{styles\.message\} role="status"><Link href=\{returnTo\}>Continue to/);
+  assert.match(ui, /\{returnTo && justSaved && \(\s*<div className=\{styles\.message\} role="status">[\s\S]*?<a href=\{\x60\/signals\?signal=\$\{encodeURIComponent\(returnSignalId\)\}/);
   assert.match(ui, /setJustSaved\(true\);/);
 });

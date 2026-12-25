@@ -148,6 +148,28 @@ test("Postgres planning row mapping preserves canonical strategy and rejects cro
   assert.equal(queries, 0);
 });
 
+test("Postgres status writes update an existing variant only while its exact revision is current", async () => {
+  let currentRevision = "new-revision";
+  const repository = createPostgresContentPlanningRepository({
+    workspaceId: "owner-local",
+    database: { async query(sql, params) {
+      assert.match(sql, /UPDATE sf_content_planning_records/);
+      assert.match(sql, /record_id = \$1 AND workspace_id = \$2/);
+      assert.match(sql, /record_kind = 'PlatformVariant' AND status <> 'omitted'/);
+      assert.match(sql, /record ->> 'currentRevisionId' = \$3/);
+      assert.match(sql, /record = record \|\| jsonb_build_object\('status', \$4::text, 'updatedAt', \$5::text\)/);
+      assert.match(sql, /updated_at < \(\$5::text\)::timestamptz/);
+      assert.match(sql, /updated_at = \(\$5::text\)::timestamptz AND \(status = \$4 OR \$4 = 'rejected'\)/);
+      const [id, workspace, revision, status, at] = params;
+      assert.deepEqual([id, workspace, status, at], ["variant-1", "owner-local", "approved", NOW]);
+      return { rows: revision === currentRevision ? [{ record_id: id }] : [] };
+    } },
+  });
+  assert.equal(await repository.updateCurrentVariantStatus("variant-1", "old-revision", "approved", NOW), false);
+  currentRevision = "old-revision";
+  assert.equal(await repository.updateCurrentVariantStatus("variant-1", "old-revision", "approved", NOW), true);
+});
+
 test("connected-source planning syncs explicit Voice by value, never copies local profile IDs, and stays on hosted planning", async () => {
   const localProfile = await savedIdentity();
   const plain = profileInput(localProfile);

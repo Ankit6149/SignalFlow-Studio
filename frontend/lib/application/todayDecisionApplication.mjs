@@ -5,6 +5,7 @@ import {
   normalizeContentPiece,
   normalizeNarrativeStrategy,
   normalizePlatformVariant,
+  STRATEGY_STATUSES,
   VARIANT_STATUSES,
 } from "../domain/contentPlanning.mjs";
 import { normalizePlatformVariantRevision } from "../domain/platformVariantRevisions.mjs";
@@ -13,6 +14,8 @@ import {
   normalizePlatformVariantApproval,
   normalizePlatformVariantReview,
   reviewAllowsApproval,
+  selectLatestPlatformVariantDecision,
+  selectLatestPlatformVariantReview,
 } from "../domain/platformVariantReviews.mjs";
 import { JOB_STATUSES, JOB_TYPES, normalizeDurableJob } from "../domain/durableJobs.mjs";
 
@@ -30,10 +33,6 @@ function optionalListSource(name, source) {
   if (!source) return null;
   if (typeof source.list !== "function") throw new TypeError(`${name}.list must be a function.`);
   return source;
-}
-
-function byNewest(records, field) {
-  return [...records].sort((a, b) => String(b[field] || "").localeCompare(String(a[field] || "")))[0] || null;
 }
 
 function countFindings(review, severity) {
@@ -88,7 +87,7 @@ function reviewSummary(review) {
 }
 
 function currentDecisionState(decisions, review) {
-  const latest = byNewest(decisions, "decidedAt");
+  const latest = selectLatestPlatformVariantDecision(decisions);
   if (!latest) return { latest: null, approvalValid: false, rejected: false };
   if (latest.decision === APPROVAL_DECISIONS.REJECTED) {
     return { latest, approvalValid: false, rejected: true };
@@ -109,6 +108,35 @@ function requiredMediaPending(strategy, revision) {
   return Boolean(required && !(revision?.mediaBindings || []).length);
 }
 
+function revisionMatchesPlan(revision, strategy, piece, variant) {
+  return revision.platformVariantId === variant.platformVariantId
+    && revision.contentPieceId === piece.contentPieceId
+    && revision.destination === variant.destination
+    && revision.narrativeStrategyId === strategy.narrativeStrategyId
+    && revision.strategyRevision === strategy.strategyRevision
+    && strategy.status === STRATEGY_STATUSES.APPROVED;
+}
+
+function indexReviewRecords(records, workspaceId) {
+  const reviewsByRevision = new Map();
+  const decisionsByRevision = new Map();
+  for (const record of records) {
+    if (record?.workspaceId !== workspaceId) continue;
+    if (record.kind === "PlatformVariantReview") {
+      const normalized = normalizePlatformVariantReview(record);
+      const items = reviewsByRevision.get(normalized.platformVariantRevisionId) || [];
+      items.push(normalized);
+      reviewsByRevision.set(normalized.platformVariantRevisionId, items);
+    } else if (record.kind === "PlatformVariantApproval") {
+      const normalized = normalizePlatformVariantApproval(record);
+      const items = decisionsByRevision.get(normalized.platformVariantRevisionId) || [];
+      items.push(normalized);
+      decisionsByRevision.set(normalized.platformVariantRevisionId, items);
+    }
+  }
+  return { reviewsByRevision, decisionsByRevision };
+}
+
 export function projectOwnerDecisions({
   planningRecords = [],
   reviewRecords = [],
@@ -119,7 +147,6 @@ export function projectOwnerDecisions({
   const ownerWorkspaceId = required(workspaceId, "workspaceId");
 
   const planning = planningRecords.filter((record) => record?.workspaceId === ownerWorkspaceId);
-  const reviewState = reviewRecords.filter((record) => record?.workspaceId === ownerWorkspaceId);
   const signals = signalRecords
     .filter((record) => record?.workspaceId === ownerWorkspaceId && record?.kind === "ContentSignal")
     .map(normalizeContentSignal);
@@ -143,28 +170,14 @@ export function projectOwnerDecisions({
   const signalById = new Map(signals.map((record) => [record.signalId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
 
-  const reviewsByRevision = new Map();
-  const decisionsByRevision = new Map();
-  for (const record of reviewState) {
-    if (record.kind === "PlatformVariantReview") {
-      const normalized = normalizePlatformVariantReview(record);
-      const items = reviewsByRevision.get(normalized.platformVariantRevisionId) || [];
-      items.push(normalized);
-      reviewsByRevision.set(normalized.platformVariantRevisionId, items);
-    } else if (record.kind === "PlatformVariantApproval") {
-      const normalized = normalizePlatformVariantApproval(record);
-      const items = decisionsByRevision.get(normalized.platformVariantRevisionId) || [];
-      items.push(normalized);
-      decisionsByRevision.set(normalized.platformVariantRevisionId, items);
-    }
-  }
+  const { reviewsByRevision, decisionsByRevision } = indexReviewRecords(reviewRecords, ownerWorkspaceId);
 
   const projected = [];
   for (const variant of variants) {
     if (!variant.currentRevisionId || [VARIANT_STATUSES.OMITTED, VARIANT_STATUSES.FAILED].includes(variant.status)) continue;
     const revision = revisions.get(variant.currentRevisionId);
     if (!revision || revision.platformVariantId !== variant.platformVariantId) continue;
-    const review = byNewest(reviewsByRevision.get(revision.platformVariantRevisionId) || [], "createdAt");
+    const { review } = selectLatestPlatformVariantReview(reviewsByRevision.get(revision.platformVariantRevisionId) || []);
     if (!review) continue;
 
     const decisionState = currentDecisionState(decisionsByRevision.get(revision.platformVariantRevisionId) || [], review);
@@ -174,7 +187,7 @@ export function projectOwnerDecisions({
     const piece = pieces.get(variant.contentPieceId);
     const signal = signalById.get(review.sourceSignalId) || null;
     const opportunity = strategy ? opportunityById.get(strategy.opportunityId) || null : null;
-    if (!strategy || !piece) continue;
+    if (!strategy || !piece || !revisionMatchesPlan(revision, strategy, piece, variant)) continue;
     if (requiredMediaPending(strategy, revision)) continue;
 
     const summary = reviewSummary(review);
@@ -258,6 +271,8 @@ export const TODAY_WORK_PRIORITIES = Object.freeze({
 
 function generationFailureGuidance(failure, label) {
   if (!failure) return `${label} did not produce a current revision. Open Plan to inspect the provider, Voice, and strategy context before retrying.`;
+  if (failure.recoveryAction === "unlock_workspace") return `Unlock owner access before retrying ${label}.`;
+  if (failure.recoveryAction === "contact_owner") return `The owner must configure workspace access before ${label} can retry.`;
   if (failure.retryable === true) {
     return `${label} stopped on a transient generation failure. The existing strategy and other destination work remain safe; retry this destination when ready.`;
   }
@@ -281,6 +296,13 @@ function workCopy(stage, destination, failure = null) {
       priority: TODAY_WORK_PRIORITIES.ATTENTION,
       label: failure?.retryable ? "Draft generation failed · retry available" : "Draft generation failed",
       explanation: generationFailureGuidance(failure, label),
+    };
+  }
+  if (stage === "planning_changed") {
+    return {
+      priority: TODAY_WORK_PRIORITIES.ATTENTION,
+      label: "Plan changed",
+      explanation: `Open Plan to view the saved ${label} revision and continue with the current plan.`,
     };
   }
   if (stage === "media_required") {
@@ -339,16 +361,11 @@ export function projectOwnerWorkState({
     .map((record) => [record.narrativeStrategyId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
 
-  const reviewedRevisionIds = new Set(
-    reviewState
-      .filter((record) => record?.kind === "PlatformVariantReview")
-      .map(normalizePlatformVariantReview)
-      .map((record) => record.platformVariantRevisionId),
-  );
+  const { reviewsByRevision } = indexReviewRecords(reviewState, ownerWorkspaceId);
 
   const result = [];
   for (const variant of variants) {
-    if ([VARIANT_STATUSES.OMITTED, VARIANT_STATUSES.APPROVED, VARIANT_STATUSES.REJECTED].includes(variant.status)) continue;
+    if ([VARIANT_STATUSES.OMITTED, VARIANT_STATUSES.REJECTED].includes(variant.status)) continue;
     const strategy = strategies.get(variant.narrativeStrategyId);
     const piece = pieces.get(variant.contentPieceId);
     if (!strategy || !piece) continue;
@@ -362,10 +379,12 @@ export function projectOwnerWorkState({
       stage = "draft_pending";
     } else if (variant.status === VARIANT_STATUSES.GENERATING) {
       stage = "generating";
-    } else if (variant.status === VARIANT_STATUSES.REVIEW && revision) {
-      if (requiredMediaPending(strategy, revision)) {
+    } else if ([VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.APPROVED].includes(variant.status) && revision) {
+      if (!revisionMatchesPlan(revision, strategy, piece, variant)) {
+        stage = "planning_changed";
+      } else if (requiredMediaPending(strategy, revision)) {
         stage = "media_required";
-      } else if (!reviewedRevisionIds.has(revision.platformVariantRevisionId)) {
+      } else if (!selectLatestPlatformVariantReview(reviewsByRevision.get(revision.platformVariantRevisionId) || []).review) {
         stage = "checks_pending";
       }
     }
@@ -558,8 +577,10 @@ function mergeOwnerWorkState(baseWork, captureWork) {
 
 export function projectOwnerComingUp({
   planningRecords = [],
+  reviewRecords = [],
   opportunityRecords = [],
   workspaceId = "local-personal",
+  recoverLocalDecisionStatus = false,
 } = {}) {
   const ownerWorkspaceId = required(workspaceId, "workspaceId");
   const planning = planningRecords.filter((record) => record?.workspaceId === ownerWorkspaceId);
@@ -577,15 +598,24 @@ export function projectOwnerComingUp({
     .map((record) => [record.contentPieceId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
   const revisions = new Map(planning.filter((record) => record?.kind === "PlatformVariantRevision").map(normalizePlatformVariantRevision).map((record) => [record.platformVariantRevisionId, record]));
+  const { reviewsByRevision, decisionsByRevision } = indexReviewRecords(reviewRecords, ownerWorkspaceId);
   const grouped = new Map();
 
   for (const variant of planning
     .filter((record) => record?.kind === "PlatformVariant")
     .map(normalizePlatformVariant)) {
-    if (variant.status !== VARIANT_STATUSES.APPROVED || !variant.currentRevisionId) continue;
+    const statusMayLagDecision = recoverLocalDecisionStatus
+      && [VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.REJECTED].includes(variant.status);
+    if (!(variant.status === VARIANT_STATUSES.APPROVED || statusMayLagDecision) || !variant.currentRevisionId) continue;
     const strategy = strategies.get(variant.narrativeStrategyId);
     const piece = pieces.get(variant.contentPieceId);
-    if (!strategy || !piece) continue;
+    const revision = revisions.get(variant.currentRevisionId);
+    const { review } = selectLatestPlatformVariantReview(reviewsByRevision.get(variant.currentRevisionId) || []);
+    if (!strategy || !piece || !revision || !revisionMatchesPlan(revision, strategy, piece, variant)
+      || !review || review.platformVariantId !== variant.platformVariantId || requiredMediaPending(strategy, revision)) continue;
+    const decisions = (decisionsByRevision.get(variant.currentRevisionId) || [])
+      .filter((decision) => decision.platformVariantId === variant.platformVariantId);
+    if (!currentDecisionState(decisions, review).approvalValid) continue;
     const opportunity = opportunityById.get(strategy.opportunityId) || null;
     const key = piece.contentPieceId;
     const existing = grouped.get(key) || {
@@ -606,7 +636,10 @@ export function projectOwnerComingUp({
       destination: variant.destination,
       platformVariantId: variant.platformVariantId,
       platformVariantRevisionId: variant.currentRevisionId,
-      status: variant.status, content: revisions.get(variant.currentRevisionId)?.content || "", segments: revisions.get(variant.currentRevisionId)?.segments || [],
+      sourceSignalId: review.sourceSignalId,
+      status: VARIANT_STATUSES.APPROVED,
+      content: revision.content,
+      segments: revision.segments,
     });
     if (String(variant.updatedAt || "") > String(existing.updatedAt || "")) {
       existing.updatedAt = variant.updatedAt;
@@ -632,6 +665,7 @@ export function createTodayDecisionApplication({
   contentOpportunityRepository,
   durableJobRepository = null,
   workspaceId = "local-personal",
+  recoverLocalDecisionStatus = false,
 } = {}) {
   const planning = assertPort("contentPlanningRepository", contentPlanningRepository);
   const reviews = assertPort("contentReviewRepository", contentReviewRepository);
@@ -674,8 +708,10 @@ export function createTodayDecisionApplication({
       ),
       comingUp: projectOwnerComingUp({
         planningRecords: records.planningRecords,
+        reviewRecords: records.reviewRecords,
         opportunityRecords: records.opportunityRecords,
         workspaceId: ownerWorkspaceId,
+        recoverLocalDecisionStatus,
       }),
     });
   }

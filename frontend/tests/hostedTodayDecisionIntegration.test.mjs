@@ -237,9 +237,9 @@ test("Today dispatches hosted judgments to hosted persistence and exact-media ad
   assert.match(today, /Promise\.allSettled/);
   assert.match(today, /todayApplication\.listInbox\(\)/);
   assert.match(today, /hostedTodayClient\.listInbox\(\)/);
-  assert.match(today, /mergeTodayDecisions\(\{ local, hosted \}\)/);
-  assert.match(today, /mergeTodayWorkState\(\{ local: localWork, hosted: hostedWork \}\)/);
-  assert.match(today, /mergeTodayComingUp\(\{ local: localComingUp, hosted: hostedComingUp \}\)/);
+  assert.match(today, /mergeTodayDecisions\(\{\s*local: localInbox\?\.decisions,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.decisions/);
+  assert.match(today, /mergeTodayWorkState\(\{\s*local: localInbox\?\.workState,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.workState/);
+  assert.match(today, /mergeTodayComingUp\(\{\s*local: localInbox\?\.comingUp,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.comingUp/);
   assert.match(today, /item\.origin === "hosted"/);
   assert.match(today, /hostedReviewClient\.approveRevision/);
   assert.match(today, /visibleMedia: mediaState\?\.visibleMedia \|\| \[\]/);
@@ -252,4 +252,30 @@ test("Today dispatches hosted judgments to hosted persistence and exact-media ad
   assert.match(today, /localDecisionStatus === "ready"/);
   assert.match(today, /hostedDecisionStatus === "ready"/);
   assert.match(today, /Today will not claim all clear/i);
+});
+
+test("hosted inbox preserves exact approved text and segment order through the owner client", async () => {
+  const destination = {
+    ...comingUpItem().destinations[0],
+    destination: "x",
+    content: "A line with spacing.\n\nA second line.",
+    segments: [" First post", "Second post "],
+  };
+  const client = createBrowserHostedTodayDecisionClient({
+    fetchImpl: async () => Response.json({
+      ok: true,
+      workspaceId: "owner-workspace",
+      decisions: [],
+      workState: [],
+      comingUp: [comingUpItem({ destinations: [destination] })],
+    }),
+  });
+  const current = (await client.listInbox()).comingUp[0].destinations[0];
+  assert.deepEqual(current, destination);
+  const legacy = normalizeHostedTodayComingUpItem(comingUpItem());
+  assert.equal(legacy.destinations[0].content, "");
+  assert.deepEqual(legacy.destinations[0].segments, []);
+  const unapproved = normalizeHostedTodayComingUpItem(comingUpItem({ destinations: [{ ...destination, status: "review" }] }));
+  assert.equal(unapproved.destinations[0].content, "");
+  assert.deepEqual(unapproved.destinations[0].segments, []);
 });

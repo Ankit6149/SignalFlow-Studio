@@ -103,11 +103,16 @@ Future architecture in `docs/` is a build contract, **not a capability claim**.
 
 The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
 
-1. Open **Signals** and capture one honest thought, lesson, or release note from work you actually did.
-2. Click **Prepare for review**. SignalFlow first judges whether the Signal is worth saying at all; "do not post" is a valid outcome.
-3. Choose an offered angle or write "Something else", then read the LinkedIn/X drafts with their evidence and authenticity notes.
-4. In **Today**, approve the exact visible revision (or request a change or reject it). Approval binds that exact revision, never "latest".
-5. Copy the exact approved text and post it yourself. SignalFlow prepares everything up to your judgment; the final post action stays yours.
+1. From the landing page, choose **Capture your first Signal**. Enter a thought or choose **Use an example**, then select **Save thought**. Your thought is saved in this browser.
+2. On the saved thought, select **Prepare for review**. If asked to unlock, unlock beside the thought and select **Prepare for review** again. For first-time Voice setup, choose **Set up Voice**, **Save Voice**, and **Back to your thought**, then select **Prepare for review** again. SignalFlow may ask for a decision in Plan or recommend keeping the thought as a note.
+3. Select **Review drafts** on the saved thought. Read the LinkedIn and X drafts and approve each exact version you want to use. If you refresh Capture, open **Review drafts** again from the same thought.
+4. Under **Ready to copy**, use **Copy LinkedIn text** or **Copy X text**. **View approved text** opens selectable text for manual copying. Refreshing Review in the same browser retains the approved drafts.
+
+Drafting requires a permitted model route. If SignalFlow reports that drafting needs a working model route, your thought stays saved even after a refresh. Return to that thought and select **Prepare for review** after the owner restores the route. A hosted deployment without an owner lock reports that owner access must be set up.
+
+Device-private and Restricted thoughts stay in this browser. For an interrupted browser draft, open **Review** and use **Retry destination** on the unfinished draft. Reloading this page does not restart drafting.
+
+The first-use regression uses synthetic inference responses and browser-local storage. Live owner sign-in, real-provider drafting, and hosted database recovery and concurrent approval still require separate acceptance.
 
 SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
 

@@ -34,8 +34,7 @@ test("Signals filter controls remain keyboard-visible and reflow on narrow scree
   const css = await source("../components/SignalsWorkspace.module.css");
   assert.match(component, /aria-label="Signal history filters"/);
   assert.match(component, /className=\{styles\.resetFilters\}/);
-  assert.match(css, /\.filterBar\{display:flex;flex-wrap:wrap/);
-  assert.match(css, /@media\(max-width:620px\)[\s\S]*\.filterBar\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(css, /@media\(max-width:430px\)\{\.filterBar\{grid-template-columns:1fr\}\}/);
-  assert.match(css, /\.page button:focus-visible/);
+  assert.match(css, /\.filterBar\s*\{\s*display:\s*flex;\s*flex-wrap:\s*wrap/);
+  assert.match(css, /\.filterLabel\s*\{\s*flex:\s*1 1 9rem/);
+  assert.match(css, /\.page :is\(button, a, summary, input, textarea, select\):focus-visible/);
 });

@@ -17,30 +17,30 @@ test("Today is a real shared-shell route and not a roadmap placeholder", async (
 
 test("Today keeps the primary owner interaction to judgment rather than workflow administration", async () => {
   const component = await source("../components/TodayWorkspace.js");
-  assert.match(component, /Only the decisions that need you/);
+  assert.match(component, /Review drafts/);
   assert.match(component, /Nothing needs your judgment/);
   assert.match(component, /blocked \? "Resolve blockers first" : mediaApprovalBlocked \? "Resolve exact media preview" : busy \? "Saving…" : item\.mediaBindings\?\.length \? "Approve text \+ media" : "Approve"/);
   assert.match(component, />Request change<\/button>/);
   assert.match(component, />Reject<\/button>/);
-  assert.match(component, /<summary>Details<\/summary>/);
+  assert.match(component, /<summary>Checks and source<\/summary>/);
   assert.doesNotMatch(component, /Run checks|Choose this direction|Build campaign plan|Generate drafts|Select a narrative direction/);
 });
 
 
 test("Today separates blocked work from approval-ready judgment using real review state", async () => {
   const component = await source("../components/TodayWorkspace.js");
-  const attentionIndex = component.indexOf('label: "ATTENTION REQUIRED"');
-  const approvalIndex = component.indexOf('label: "NEEDS APPROVAL"');
+  const attentionIndex = component.indexOf('label: "Needs changes"');
+  const approvalIndex = component.indexOf('label: "Awaiting approval"');
   assert.ok(attentionIndex >= 0);
   assert.ok(approvalIndex > attentionIndex, "blocking work should be presented before approval-ready work");
   assert.match(component, /decisions\.filter\(\(item\) => item\.reviewVerdict === "block"\)/);
   assert.match(component, /decisions\.filter\(\(item\) => item\.reviewVerdict !== "block"\)/);
-  assert.match(component, /blocking evidence, authenticity, or boundary findings/);
-  assert.match(component, /Your judgment is the remaining gate/);
+  assert.match(component, /Resolve the issues below or reject the draft/);
+  assert.match(component, /Read each draft before approving it/);
   assert.doesNotMatch(component, />NEEDS YOU</);
 });
 
-test("Today DOM order follows attention, approval, opportunity, progress, then coming up", async () => {
+test("Today keeps approved copy above secondary opportunities and progress", async () => {
   const component = await source("../components/TodayWorkspace.js");
   const operationalAttention = component.indexOf('items={attentionWork}');
   const decisionQueue = component.indexOf('decisions.length > 0');
@@ -49,23 +49,31 @@ test("Today DOM order follows attention, approval, opportunity, progress, then c
   const comingUp = component.indexOf('<TodayComingUpSection items={comingUp}');
   assert.ok(operationalAttention >= 0);
   assert.ok(decisionQueue > operationalAttention);
-  assert.ok(opportunityQueue > decisionQueue);
+  assert.ok(comingUp > decisionQueue);
+  assert.ok(opportunityQueue > comingUp);
   assert.ok(progress > opportunityQueue);
-  assert.ok(comingUp > progress);
   assert.match(component, /label="ATTENTION REQUIRED"/);
   assert.match(component, /label="IN PROGRESS"/);
   assert.match(component, /workState\.length === 0/);
 });
 
-test("Today Coming up stays truthful about approved exact work without pretending scheduling exists", async () => {
+test("Today presents approved draft text for manual copy", async () => {
   const component = await source("../components/TodayWorkspace.js");
-  assert.match(component, /Coming up/);
-  assert.match(component, /Not scheduled/);
-  assert.match(component, /Scheduling is not automated yet/);
+  assert.match(component, /Ready to copy/);
+  assert.match(component, /Copy an approved draft and paste it into LinkedIn or X yourself/);
   assert.match(component, /item\.destinations\.map/);
-  assert.match(component, /exact revision approved/);
+  assert.match(component, /View approved text/);
   assert.match(component, /mergeTodayComingUp/);
   assert.doesNotMatch(component, /scheduledAt|exactPublishAt|calendar slot/);
+});
+
+test("opening manual Copy revalidates approval before mounting selectable text", async () => {
+  const component = await source("../components/TodayWorkspace.js");
+  assert.match(component, /onClick=\{\(\) => onCopy\(item\.origin, destination, \{ manual: true \}\)\}/);
+  assert.match(component, /\{manualCopy && \(\s*<textarea/);
+  const copy = component.slice(component.indexOf("async function copyExactText"), component.indexOf("async function approve(item)"));
+  assert.match(copy, /if \(!await confirmApprovalForCopy\(snapshot, attempt\)\) return;\s*if \(manual\)/);
+  assert.match(copy, /catch \{\s*if \(attempt === copyAttempt\.current && await confirmApprovalForCopy\(snapshot, attempt\)\)/);
 });
 
 test("Today production state stays truthful about generation, checks, and required media", async () => {
@@ -85,15 +93,20 @@ test("Today capture progress and terminal failures stay visible without a generi
   assert.match(component, /Open Plan/);
 });
 
-test("Today retries only explicitly retryable destination failures through canonical services", async () => {
+test("Today retries generation and runs checks against the resulting exact revision", async () => {
   const component = await source("../components/TodayWorkspace.js");
   const css = await source("../components/TodayWorkspace.module.css");
   assert.match(component, /createBrowserPlatformGenerationApplication/);
   assert.match(component, /createBrowserHostedGp2PreparationClient/);
   assert.match(component, /async function retryWork\(item\)/);
-  assert.match(component, /item\?\.stage !== "generation_failed" \|\| item\?\.retryable !== true/);
+  assert.match(component, /if \(!canRetryWork\(item\)\) return/);
+  assert.match(component, /hostedReviewClient\.reviewRevision\(item\.platformVariantId, item\.platformVariantRevisionId, \{\s*expectedCurrentRevisionId: item\.platformVariantRevisionId/);
+  assert.match(component, /item\.stage === "checks_pending" && Boolean\(item\.platformVariantRevisionId\)/);
+  assert.match(component, /reviewApplication\.reviewRevision\(item\.platformVariantId, revisionId, \{\s*expectedCurrentRevisionId: revisionId/);
+  assert.match(component, /Retry checks/);
   assert.match(component, /hostedPreparationClient\.prepareContentPiece\(item\.contentPieceId\)/);
-  assert.match(component, /generationApplication\.generateVariant\(item\.platformVariantId\)/);
+  assert.match(component, /generationApplication\.generateVariant\(item\.platformVariantId, item\.stage === "generating" \? \{\s*expectedGenerationUpdatedAt: item\.updatedAt,\s*\} : \{\s*expectedFailureUpdatedAt: item\.updatedAt/);
+  assert.match(component, /item\.origin === "local" && item\.stage === "generating"/);
   assert.match(component, /item\.stage === "generation_failed" && item\.retryable/);
   assert.match(component, /Retry destination/);
   assert.match(component, /item\.correlationId/);
@@ -109,6 +122,7 @@ test("Today delegates to application services and binds judgment to the exact vi
   assert.match(component, /createBrowserPlatformChangeRequestApplication/);
   assert.match(component, /todayApplication\.listInbox\(\)/);
   assert.match(component, /reviewApplication\.approveRevision\(item\.platformVariantId, item\.platformVariantRevisionId/);
+  assert.equal(component.match(/expectedReviewId: item\.platformVariantReviewId/g)?.length, 2);
   assert.match(component, /reviewApplication\.rejectRevision\(item\.platformVariantId, item\.platformVariantRevisionId/);
   assert.match(component, /expectedCurrentRevisionId:\s*item\.platformVariantRevisionId/);
   assert.match(component, /changeApplication\.requestChange/);
@@ -138,7 +152,7 @@ test("blocked review or unresolved exact media prevents approval in the primary 
   const component = await source("../components/TodayWorkspace.js");
   assert.match(component, /const blocked = item\.reviewVerdict === "block"/);
   assert.match(component, /const mediaApprovalBlocked = Boolean\(item\.mediaBindings\?\.length && !mediaPreviewStates\[item\.decisionId\]\?\.ready\)/);
-  assert.match(component, /disabled=\{busy \|\| blocked \|\| mediaApprovalBlocked\}/);
+  assert.match(component, /disabled=\{Boolean\(busyId\) \|\| blocked \|\| mediaApprovalBlocked\}/);
   assert.match(component, /blocked \? "Resolve blockers first"/);
   assert.match(component, /mediaApprovalBlocked \? "Resolve exact media preview"/);
   assert.match(component, /blocked \? styles\.primaryAction : styles\.secondaryAction/);
@@ -154,4 +168,11 @@ test("Today visual system stays restrained, responsive and focus-safe", async ()
   assert.match(css, /:focus-visible/);
   assert.match(css, /box-shadow:0 9px 24px rgba\(24,23,20,\.025\)/);
   assert.doesNotMatch(css, /border-radius:\s*(1rem|2rem|3rem)/);
+});
+
+test("Today reads the live route query and keeps approved drafts reachable in Plan", async () => {
+  const component = await source("../components/TodayWorkspace.js");
+  assert.match(component, /const focusedOpportunity = useSearchParams\(\)\.get\("opportunity"\)/);
+  const approved = component.slice(component.indexOf("function TodayComingUpSection"), component.indexOf("function TodayExactMediaPreview"));
+  assert.match(approved, /Open Plan<\/Link>/);
 });

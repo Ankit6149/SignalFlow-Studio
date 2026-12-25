@@ -205,12 +205,13 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
     return normalizePlatformVariantReview(data.review);
   }
 
-  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, visibleMedia = [], note = "" } = {}) {
+  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, expectedReviewId, visibleMedia = [], note = "" } = {}) {
     const data = await request("POST", {
       action: "approve_revision",
       platformVariantId: required(platformVariantId, "platformVariantId"),
       platformVariantRevisionId: required(platformVariantRevisionId, "platformVariantRevisionId"),
       expectedCurrentRevisionId: required(expectedCurrentRevisionId, "expectedCurrentRevisionId"),
+      expectedReviewId: required(expectedReviewId, "expectedReviewId"),
       visibleMedia: normalizeVisibleMedia(visibleMedia),
       note: String(note || "").trim(),
     });

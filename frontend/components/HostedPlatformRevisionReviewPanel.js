@@ -97,7 +97,7 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
       if (successText) setMessage({ type: "success", text: successText });
       return result;
     } catch (error) {
-      if (["stale_revision_context", "preview_receipt_expired"].includes(error?.code)) {
+      if (["stale_revision_context", "stale_review_context", "stale_decision_context", "preview_receipt_expired"].includes(error?.code)) {
         if (error.code === "preview_receipt_expired") setPreviewGeneration((value) => value + 1);
         await onChanged?.();
       }
@@ -193,6 +193,7 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
       "approve",
       () => client.approveRevision(variant.platformVariantId, revisionId, {
         expectedCurrentRevisionId: revisionId,
+        expectedReviewId: review.platformVariantReviewId,
         visibleMedia: mediaPreviewState.visibleMedia || [],
       }),
       revision.mediaBindings?.length

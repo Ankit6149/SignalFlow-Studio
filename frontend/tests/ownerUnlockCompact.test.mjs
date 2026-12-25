@@ -16,7 +16,7 @@ test("owner unlock renders as a compact details bar closed by default", () => {
   assert.match(panel, /<summary/);
   assert.match(panel, /className=\{styles\.details\}/);
   assert.match(panel, /className=\{styles\.summary\}/);
-  assert.match(panel, /const \[open, setOpen\] = useState\(false\)/);
+  assert.match(panel, /const \[open, setOpen\] = useState\(knownLocked\)/);
   assert.doesNotMatch(panel, /<details[^>]*\sopen>/);
   assert.doesNotMatch(panel, /const \[open, setOpen\] = useState\(true\)/);
 });

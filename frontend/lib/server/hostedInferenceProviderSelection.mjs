@@ -1,4 +1,4 @@
-import { PROVIDERS } from "../ai/types.js";
+import { DEFAULT_VERCEL_GATEWAY_MODEL, PROVIDERS } from "../ai/types.js";
 import { assertModelGenerationProvider } from "../ai/generationPolicy.mjs";
 import { probeVercelGatewayAccess } from "./vercelGatewayAccess.mjs";
 
@@ -94,39 +94,57 @@ export function selectHostedInferenceProvider({
  * Gateway, so an ineligible/forbidden Gateway cannot mask a configured direct
  * remote fallback.
  */
-export async function selectOperationalHostedInferenceProvider({
+function selectedModel(providerId, requestedModel, env) {
+  const override = String(requestedModel || "").trim();
+  if (override) return override;
+  const preferred = normalizeSupported(env?.DEFAULT_MODEL_PROVIDER);
+  const defaultModel = String(env?.DEFAULT_MODEL_NAME || "").trim();
+  if (defaultModel && (!preferred || preferred === providerId)) return defaultModel;
+  if (providerId === "vercel_gateway") {
+    return String(env?.VERCEL_AI_GATEWAY_MODEL || "").trim() || DEFAULT_VERCEL_GATEWAY_MODEL;
+  }
+  return PROVIDERS[providerId].defaultModel;
+}
+
+export async function inspectHostedInferenceRoute({
   requestedProvider = "",
+  requestedModel = "",
   env = process.env,
   gatewayCredential = "",
   probeGatewayAccess = probeVercelGatewayAccess,
 } = {}) {
-  const requested = normalizeSupported(requestedProvider);
-  if (text(requestedProvider) && requested && requested !== "vercel_gateway") {
-    return selectHostedInferenceProvider({ requestedProvider, env, gatewayCredential, gatewayOperational: false });
-  }
-
+  const options = { requestedProvider, env, gatewayCredential };
+  const candidate = selectHostedInferenceProvider(options);
+  if (!candidate) return { selected: null, gatewayAccess: null };
   const preferred = normalizeSupported(env?.DEFAULT_MODEL_PROVIDER);
-  if (!text(requestedProvider) && preferred && preferred !== "vercel_gateway" && HOSTED_DIRECT_PROVIDER_ORDER.includes(preferred) && directConfigured(preferred, env)) {
-    return selectHostedInferenceProvider({ env, gatewayCredential, gatewayOperational: false });
+  const hasRequestedModel = Boolean(String(requestedModel || "").trim());
+  if (hasRequestedModel && !text(requestedProvider) && preferred && preferred !== candidate.providerId) {
+    return { selected: null, gatewayAccess: null };
+  }
+  const model = selectedModel(candidate.providerId, requestedModel, env);
+  if (candidate.providerId !== "vercel_gateway") {
+    return { selected: { ...candidate, model }, gatewayAccess: null };
   }
 
-  let gatewayAccess = null;
-  let gatewayOperational = false;
-  if (gatewayCredential) {
-    gatewayAccess = await probeGatewayAccess({
-      credential: gatewayCredential,
-      modelId: String(env?.VERCEL_AI_GATEWAY_MODEL || PROVIDERS.vercel_gateway?.defaultModel || "").trim(),
-    });
-    gatewayOperational = gatewayAccess?.available === true;
+  const gatewayAccess = await probeGatewayAccess({ credential: gatewayCredential, modelId: model });
+  if (gatewayAccess?.available === true) {
+    return { selected: { ...candidate, model, gatewayAccess }, gatewayAccess };
   }
+  if (hasRequestedModel) return { selected: null, gatewayAccess };
 
-  return selectHostedInferenceProvider({
-    requestedProvider,
-    env,
-    gatewayCredential,
-    gatewayOperational,
+  const fallback = selectHostedInferenceProvider({
+    ...options,
+    gatewayOperational: false,
     gatewayAccess,
   });
+  return {
+    selected: fallback ? { ...fallback, model: fallback.meta.defaultModel } : null,
+    gatewayAccess,
+  };
+}
+
+export async function selectOperationalHostedInferenceProvider(options) {
+  return (await inspectHostedInferenceRoute(options)).selected;
 }
 
 export function hostedDirectInferenceConfigured(env = process.env) {

@@ -5,6 +5,7 @@ import { createBrowserContentSignalApplication } from "../lib/application/browse
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication } from "../lib/application/browserTodayDecisionApplication.mjs";
+import { createBrowserPlatformGenerationApplication } from "../lib/application/browserPlatformGenerationApplication.mjs";
 import { createBrowserPlatformReviewApplication } from "../lib/application/browserPlatformReviewApplication.mjs";
 import { createBrowserPlatformChangeRequestApplication } from "../lib/application/browserPlatformChangeRequestApplication.mjs";
 import { createBrowserStyleMemoryApplication } from "../lib/application/browserStyleMemoryApplication.mjs";
@@ -286,10 +287,12 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   assert.match(changedLinkedIn.changeRequest, /opening more direct/i);
 
   // 6b. X: owner directly edits the exact draft. This exercises the non-AI correction path.
+  let reviewTime = Date.now();
   const reviewApplication = createBrowserPlatformReviewApplication({
     getStorage,
     workspaceId: WORKSPACE_ID,
     fetchImpl,
+    clock: { now: () => new Date(reviewTime).toISOString() },
   });
   const editedX = await reviewApplication.editCurrentVariant(initialX.platformVariantId, {
     format: "single_post",
@@ -308,21 +311,40 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   assert.equal(linkedInReview.overallVerdict, "pass");
   assert.equal(xReview.overallVerdict, "pass");
 
-  // 7. Owner explicitly approves the exact visible revisions. These actions also feed
-  // NarrativeMemory and eligible StyleMemory through the same browser application boundary.
+  // 7. The owner must see refreshed checks before the exact text becomes available to copy.
+  const shownLinkedIn = mapByDestination(await today.listDecisions()).get("linkedin");
+  assert.equal(shownLinkedIn.platformVariantReviewId, linkedInReview.platformVariantReviewId);
+  reviewTime += 1_000;
+  const refreshedLinkedIn = await reviewApplication.reviewRevision(initialLinkedIn.platformVariantId, changedLinkedIn.platformVariantRevisionId, {
+    expectedCurrentRevisionId: changedLinkedIn.platformVariantRevisionId,
+    refresh: true,
+  });
+  await assert.rejects(() => reviewApplication.approveRevision(shownLinkedIn.platformVariantId, shownLinkedIn.platformVariantRevisionId, {
+    expectedCurrentRevisionId: shownLinkedIn.platformVariantRevisionId,
+    expectedReviewId: shownLinkedIn.platformVariantReviewId,
+  }), { code: "stale_review_context" });
+  assert.equal((await today.listComingUp()).length, 0);
+  const currentLinkedIn = mapByDestination(await today.listDecisions()).get("linkedin");
+  assert.equal(currentLinkedIn.platformVariantReviewId, refreshedLinkedIn.platformVariantReviewId);
+
   const linkedInApproval = await reviewApplication.approveRevision(initialLinkedIn.platformVariantId, changedLinkedIn.platformVariantRevisionId, {
     expectedCurrentRevisionId: changedLinkedIn.platformVariantRevisionId,
+    expectedReviewId: currentLinkedIn.platformVariantReviewId,
     note: "Approved after the requested wording change.",
   });
   const xApproval = await reviewApplication.approveRevision(initialX.platformVariantId, editedX.platformVariantRevisionId, {
     expectedCurrentRevisionId: editedX.platformVariantRevisionId,
+    expectedReviewId: xReview.platformVariantReviewId,
     note: "Approved after my manual edit.",
   });
   assert.equal(linkedInApproval.platformVariantRevisionId, changedLinkedIn.platformVariantRevisionId);
-  assert.equal(linkedInApproval.platformVariantReviewId, linkedInReview.platformVariantReviewId);
+  assert.equal(linkedInApproval.platformVariantReviewId, refreshedLinkedIn.platformVariantReviewId);
   assert.equal(xApproval.platformVariantRevisionId, editedX.platformVariantRevisionId);
   assert.equal(xApproval.platformVariantReviewId, xReview.platformVariantReviewId);
   assert.equal((await today.listDecisions()).length, 0, "Today should clear once both exact revisions are decided");
+  const readyToCopy = mapByDestination((await today.listComingUp()).flatMap((item) => item.destinations));
+  assert.equal(readyToCopy.get("linkedin").content, changedLinkedIn.content);
+  assert.equal(readyToCopy.get("x").content, editedX.content);
 
   // NarrativeMemory records what was approved internally without claiming audience exposure.
   const narrative = narrativeApplication(getStorage);
@@ -423,4 +445,193 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   // the same browser-local application/domain/repository composition used by the product.
   assert.ok(inferenceCalls.some((call) => call.taskType === "platform_variant_revision"));
   assert.equal(countKinds(await reopenedPlanning.list()).PlatformVariantRevision, 4);
+});
+
+test("a timed-out destination can resume exact checks without regenerating successful work", async () => {
+  const storage = createStorage();
+  const callLog = [];
+  const fallback = createInferenceFetch(callLog);
+  let failGeneration = true;
+  let failCheck = true;
+  const fetchImpl = async (url, options) => {
+    const { task, input } = JSON.parse(options.body);
+    if (task.taskType === "platform_variant" && input.variant.destination === "x" && failGeneration) {
+      failGeneration = false;
+      return response({ ok: false, code: "provider_timeout", error: "Request timed out." }, 504);
+    }
+    if (task.taskType === "authenticity_critique" && input.revision.destination === "x" && failCheck) {
+      failCheck = false;
+      return response({ ok: false, code: "inference_route_unavailable", error: "Model temporarily unavailable." }, 503);
+    }
+    return fallback(url, options);
+  };
+
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  const today = createBrowserTodayDecisionApplication(options);
+  const generation = createBrowserPlatformGenerationApplication(options);
+  const reviews = createBrowserPlatformReviewApplication(options);
+
+  const prepared = await autopilot.prepareSignal(signal.signalId);
+  assert.equal(prepared.status, "partial_failure");
+  const partial = await today.listInbox();
+  const linkedin = partial.decisions.find((item) => item.destination === "linkedin");
+  const failed = partial.workState.find((item) => item.destination === "x");
+  assert.ok(linkedin);
+  assert.equal(failed.stage, "generation_failed");
+  assert.equal(failed.retryable, true);
+  assert.equal(partial.comingUp.length, 0);
+
+  const revision = await generation.generateVariant(failed.platformVariantId);
+  const checkCurrent = () => reviews.reviewRevision(failed.platformVariantId, revision.platformVariantRevisionId, {
+    expectedCurrentRevisionId: revision.platformVariantRevisionId,
+  });
+  await assert.rejects(checkCurrent, { code: "inference_route_unavailable" });
+  assert.equal((await today.listInbox()).workState.find((item) => item.destination === "x").stage, "checks_pending");
+  await checkCurrent();
+
+  const ready = await today.listInbox();
+  assert.equal(ready.decisions.find((item) => item.destination === "x").platformVariantRevisionId, revision.platformVariantRevisionId);
+  assert.equal(ready.decisions.find((item) => item.destination === "linkedin").platformVariantRevisionId, linkedin.platformVariantRevisionId);
+  assert.equal(ready.comingUp.length, 0);
+  assert.equal(callLog.filter((call) => call.taskType === "platform_variant" && call.destination === "linkedin").length, 1);
+});
+
+test("browser preparation keeps Device-private and Restricted input off the inference transport", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { getStorage } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const signals = createBrowserContentSignalApplication(options);
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  for (const privacyClassification of ["device_private", "restricted"]) {
+    const signal = await signals.createManualSignal({
+      headline: "Synthetic protected fixture",
+      summary: "Synthetic summary that must stay in browser storage.",
+      boundaryNote: "Synthetic boundary that must stay in browser storage.",
+      privacyClassification,
+    });
+    const result = await autopilot.prepareSignal(signal.signalId);
+    assert.equal(result.status, "blocked_privacy");
+    assert.equal(result.code, "inference_privacy_route_denied");
+    assert.equal(result.records.opportunityId, null);
+    assert.deepEqual(await signals.readSignal(signal.signalId), signal);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("browser reload recovers exact approval when the second storage write exceeds quota", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  const prepared = await autopilot.prepareSignal(signal.signalId);
+  assert.equal(prepared.status, "ready_for_judgment");
+  const before = await createBrowserTodayDecisionApplication(options).listInbox();
+  const draft = before.decisions.find((item) => item.destination === "linkedin");
+  const set = storage.setItem;
+  let failureCount = 0;
+  storage.setItem = (key, value) => {
+    if (key === "signalflow_content_planning_v1" && JSON.parse(value).some((record) => (
+      record.platformVariantId === draft.platformVariantId && record.status === "approved"
+    ))) {
+      failureCount += 1;
+      assert.ok(JSON.parse(storage.getItem("signalflow_content_reviews_v1")).some((record) => (
+        record.kind === "PlatformVariantApproval"
+        && record.platformVariantRevisionId === draft.platformVariantRevisionId
+        && record.platformVariantReviewId === draft.platformVariantReviewId
+      )));
+      throw new DOMException("Synthetic quota failure", "QuotaExceededError");
+    }
+    set(key, value);
+  };
+  const checkpoint = calls.length;
+  const reviews = createBrowserPlatformReviewApplication(options);
+  await reviews.approveRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    expectedReviewId: draft.platformVariantReviewId,
+  });
+  assert.equal(failureCount, 1);
+  const reopenedToday = createBrowserTodayDecisionApplication(options);
+  const reopenedPlanReview = createBrowserPlatformReviewApplication(options);
+  const plan = await reopenedPlanReview.getReviewBundle(draft.platformVariantId);
+  assert.equal(plan.variant.status, "review");
+  assert.equal(plan.approvalValid, true);
+  const inbox = await reopenedToday.listInbox();
+  assert.deepEqual(inbox.decisions.map((item) => item.destination), ["x"]);
+  assert.deepEqual(inbox.comingUp.flatMap((item) => item.destinations).map((item) => [
+    item.destination, item.platformVariantRevisionId, item.content,
+  ]), [["linkedin", draft.platformVariantRevisionId, draft.content]]);
+  assert.equal(calls.length, checkpoint);
+
+  const latestReview = await reopenedPlanReview.reviewRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    refresh: true,
+  });
+  assert.notEqual(latestReview.platformVariantReviewId, draft.platformVariantReviewId);
+  assert.equal((await reopenedPlanReview.getReviewBundle(draft.platformVariantId)).approvalValid, false);
+  const stale = await reopenedToday.listInbox();
+  assert.equal(stale.comingUp.length, 0);
+  assert.equal(stale.decisions.find((item) => item.destination === "linkedin").platformVariantReviewId, latestReview.platformVariantReviewId);
+  await assert.rejects(reopenedPlanReview.approveRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    expectedReviewId: draft.platformVariantReviewId,
+  }), { code: "stale_review_context" });
+});
+
+test("a reopened browser supersedes an interrupted exact destination without letting the late response replace it", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fallback = createInferenceFetch(calls);
+  const firstStarted = Promise.withResolvers();
+  const oldRequest = Promise.withResolvers();
+  let firstX = true;
+  const fetchImpl = async (url, request) => {
+    const { task, input } = JSON.parse(request.body);
+    if (firstX && task.taskType === "platform_variant" && input.variant.destination === "x") {
+      firstX = false;
+      firstStarted.resolve();
+      await oldRequest.promise;
+    }
+    return fallback(url, request);
+  };
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl, clock: { now: () => NOW } };
+  const firstPage = createBrowserGoldenPathAutopilotApplication(options);
+  const opening = firstPage.prepareSignal(signal.signalId);
+  await Promise.race([firstStarted.promise, opening]);
+  try {
+    const reopenedToday = createBrowserTodayDecisionApplication(options);
+    const reopenedGeneration = createBrowserPlatformGenerationApplication(options);
+    const reopenedReview = createBrowserPlatformReviewApplication(options);
+    const pending = (await reopenedToday.listInbox()).workState.find((item) => item.destination === "x");
+    assert.equal(pending.stage, "generating");
+    const retry = () => reopenedGeneration.generateVariant(pending.platformVariantId, {
+      expectedGenerationUpdatedAt: pending.updatedAt,
+    });
+    const revision = await retry();
+    await assert.rejects(retry, { code: "stale_generation_context" });
+    const review = await reopenedReview.reviewRevision(pending.platformVariantId, revision.platformVariantRevisionId, {
+      expectedCurrentRevisionId: revision.platformVariantRevisionId,
+    });
+    assert.equal((await reopenedToday.listInbox()).comingUp.length, 0);
+    await reopenedReview.approveRevision(pending.platformVariantId, revision.platformVariantRevisionId, {
+      expectedCurrentRevisionId: revision.platformVariantRevisionId,
+      expectedReviewId: review.platformVariantReviewId,
+    });
+  } finally {
+    oldRequest.resolve();
+  }
+  await opening;
+  const plan = createBrowserContentPlanningRepository(options);
+  const x = (await plan.list()).filter((record) => record.kind === "PlatformVariantRevision" && record.destination === "x");
+  assert.equal(x.length, 1);
+  assert.equal((await createBrowserPlatformReviewApplication(options).getReviewBundle(x[0].platformVariantId)).approvalValid, true);
+  const copy = (await createBrowserTodayDecisionApplication(options).listInbox()).comingUp.flatMap((item) => item.destinations);
+  assert.equal(copy.length, 1);
+  assert.equal(copy[0].platformVariantRevisionId, x[0].platformVariantRevisionId);
 });

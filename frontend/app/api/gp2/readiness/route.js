@@ -1,9 +1,8 @@
 import { requireOwnerAccess } from "../../_auth";
-import { PROVIDERS } from "../../../../lib/ai/types.js";
 import { probeCdpBrowserAccess } from "../../../../lib/server/cdpBrowserAccess.mjs";
 import { gp2ReadinessStatus } from "../../../../lib/server/gp2Readiness.mjs";
-import { probeVercelGatewayAccess } from "../../../../lib/server/vercelGatewayAccess.mjs";
-import { readVercelRuntimeOidcToken, vercelRuntimeOidcAvailable } from "../../../../lib/server/vercelRuntimeOidc.mjs";
+import { inspectHostedInferenceRoute } from "../../../../lib/server/hostedInferenceProviderSelection.mjs";
+import { readVercelGatewayCredential } from "../../../../lib/server/vercelRuntimeOidc.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,14 +22,8 @@ export async function GET(request) {
   const denied = requireOwnerAccess(request);
   if (denied) return denied;
   try {
-    const runtimeOidc = readVercelRuntimeOidcToken(request, process.env);
-    const gatewayCredential = String(process.env.AI_GATEWAY_API_KEY || runtimeOidc || "").trim();
-    const gatewayAccess = gatewayCredential
-      ? await probeVercelGatewayAccess({
-          credential: gatewayCredential,
-          modelId: String(process.env.VERCEL_AI_GATEWAY_MODEL || PROVIDERS.vercel_gateway?.defaultModel || "").trim(),
-        })
-      : null;
+    const gatewayCredential = readVercelGatewayCredential(request, process.env);
+    const inferenceRoute = await inspectHostedInferenceRoute({ env: process.env, gatewayCredential });
 
     const requestUrl = new URL(request.url);
     const captureProbeRequested = requestUrl.searchParams.get("capture_probe") === "1";
@@ -45,8 +38,7 @@ export async function GET(request) {
     return json({
       ok: true,
       gp2: gp2ReadinessStatus(process.env, {
-        vercelOidcAvailable: vercelRuntimeOidcAvailable(request, process.env),
-        vercelGatewayAccess: gatewayAccess,
+        inferenceRoute,
         captureWorkerAccess,
       }),
     });

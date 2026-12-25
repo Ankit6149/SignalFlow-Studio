@@ -53,6 +53,8 @@ export async function probeVercelGatewayAccess({
 } = {}) {
   const token = safeCredential(credential);
   if (!token) return result(false, "missing", null);
+  const requestedModel = safeModelId(modelId);
+  if (modelId && !requestedModel) return result(false, "model_unavailable", null);
   if (typeof fetchImpl !== "function") return result(false, "unreachable", null);
 
   const timeout = Math.max(500, Math.min(10000, Number(timeoutMs) || 3500));
@@ -76,10 +78,10 @@ export async function probeVercelGatewayAccess({
     }
 
     const rows = Array.isArray(payload?.data) ? payload.data : [];
-    const requestedModel = safeModelId(modelId);
-    const candidates = requestedModel
-      ? rows.filter((row) => String(row?.id || "").trim() === requestedModel)
-      : rows.filter((row) => String(row?.type || "").trim().toLowerCase() === "language");
+    const candidates = rows.filter((row) => (
+      String(row?.type || "").trim().toLowerCase() === "language"
+      && (!requestedModel || String(row?.id || "").trim() === requestedModel)
+    ));
 
     if (!candidates.length) return result(false, "model_unavailable", statusCode);
     if (candidates.some((row) => eligibilityStatus(row) === "eligible")) {

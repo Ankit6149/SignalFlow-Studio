@@ -143,6 +143,7 @@ export default function RevisionHistoryPanel({ variantId, currentRevisionId, onC
       "approve",
       () => application.approveRevision(variantId, selected.revision.platformVariantRevisionId, {
         expectedCurrentRevisionId: currentRevisionId,
+        expectedReviewId: selected.review.platformVariantReviewId,
         note: "Approved from revision history.",
       }),
       `Revision ${selected.revision.revisionNumber} is explicitly approved. The newer current working revision was not silently replaced.`,

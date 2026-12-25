@@ -91,6 +91,7 @@ function normalizeReadiness(body) {
       environment: environmentValue && CAPTURE_ENVIRONMENT.test(environmentValue) ? environmentValue : null,
       liveChecked: item.liveChecked === true,
       runtimeStatus: runtimeStatusValue && RUNTIME_STATUS.test(runtimeStatusValue) ? runtimeStatusValue : null,
+      verification: id === "inference" && item.verification === "configuration_only" ? "configuration_only" : null,
       gatewayStatus: GATEWAY_STATUSES.has(gatewayStatusValue) ? gatewayStatusValue : null,
     }));
   }
@@ -109,6 +110,7 @@ function normalizeReadiness(body) {
 }
 
 function readinessState(item) {
+  if (item.configured && item.verification === "configuration_only") return "unverified";
   if (item.configured) return "ready";
   if (item.missing.length === 0 && item.blockedBy.length > 0) return "blocked";
   return "missing";
@@ -153,7 +155,7 @@ function blockerGuidance(item) {
       return "Vercel AI Gateway is currently rate limited. Recheck after the provider limit clears; SignalFlow will not requeue blocked work while inference is unavailable.";
     }
     if (item.gatewayStatus === "model_ineligible") {
-      return "Vercel accepted the Gateway credential, but the configured generation model is not eligible for this team/project. Review the Gateway model policy/availability or choose an eligible VERCEL_AI_GATEWAY_MODEL before retrying blocked work.";
+      return "Vercel accepted the Gateway credential, but the configured generation model is not eligible for this team/project. Review the Gateway model policy/availability or choose an eligible generation model before retrying blocked work.";
     }
     if (item.gatewayStatus === "model_unavailable") {
       return "The configured Vercel AI Gateway model is not present in the current Gateway catalog. Choose a current eligible language model before retrying blocked work.";
@@ -220,7 +222,7 @@ export default function Gp2ReadinessPanel() {
       setRecovery({
         status: "error",
         message: error?.code === "gp2_inference_not_ready"
-          ? "Inference is still blocked, so SignalFlow did not requeue any failed work. Fix the inference route and recheck first."
+          ? "Background recovery needs a model route available to the worker. No jobs were requeued."
           : "SignalFlow could not restart blocked work safely. No manual database change is required; recheck automation health before retrying.",
       });
     }
@@ -231,10 +233,11 @@ export default function Gp2ReadinessPanel() {
   }, []);
 
   const checks = state.readiness?.checks || [];
-  const readyCount = checks.filter((item) => item.configured).length;
+  const readyCount = checks.filter((item) => readinessState(item) === "ready").length;
   const totalCount = checks.length;
   const directMissingCount = checks.filter((item) => readinessState(item) === "missing").length;
   const inferenceReady = checks.some((item) => item.id === "inference" && item.configured);
+  const inferenceUnverified = checks.some((item) => readinessState(item) === "unverified");
   const recoveryBusy = recovery.status === "working";
 
   return (
@@ -290,10 +293,10 @@ export default function Gp2ReadinessPanel() {
         </div>
       ) : (
         <>
-          <div className={styles.overall} data-ready={state.readiness.ready}>
+          <div className={styles.overall} data-ready={state.readiness.ready && !inferenceUnverified}>
             <div>
-              <strong>{state.readiness.ready ? "Automation infrastructure is ready" : `${directMissingCount} direct setup ${directMissingCount === 1 ? "item" : "items"} still need attention`}</strong>
-              <span>{state.readiness.ready ? "The production dependencies needed for the full workflow are configured." : "Fix the direct setup items once. Downstream blocked checks will clear when their dependency becomes ready."}</span>
+              <strong>{state.readiness.ready ? (inferenceUnverified ? "Model configured · drafting unverified" : "Automation infrastructure is ready") : `${directMissingCount} direct setup ${directMissingCount === 1 ? "item" : "items"} still need attention`}</strong>
+              <span>{state.readiness.ready ? (inferenceUnverified ? "The model route is configured. Preparing a draft verifies whether it can generate." : "The production dependencies needed for the full workflow are configured.") : "Fix the direct setup items once. Downstream blocked checks will clear when their dependency becomes ready."}</span>
             </div>
             <i aria-hidden="true" />
           </div>
@@ -312,12 +315,13 @@ export default function Gp2ReadinessPanel() {
                     <div className={styles.checkHeading}>
                       <span className={styles.dot} aria-hidden="true" />
                       <strong>{item.label}</strong>
-                      <small>{itemState === "ready" ? "Ready" : itemState === "blocked" ? "Blocked" : "Missing"}</small>
+                      <small>{itemState === "ready" ? "Ready" : itemState === "unverified" ? "Configured" : itemState === "blocked" ? "Blocked" : "Missing"}</small>
                     </div>
                     {item.environment && <p>Capture environment: <code>{item.environment}</code></p>}
                     {item.id === "capture_worker" && item.liveChecked && (
                       <p>Live worker check: <strong>{runtimeStatusLabel(item.runtimeStatus)}</strong></p>
                     )}
+                    {itemState === "unverified" && <p>Draft generation has not been verified.</p>}
                     {item.id === "inference" && item.gatewayStatus && (
                       <p>Vercel AI Gateway: <strong>{gatewayStatusLabel(item.gatewayStatus)}</strong></p>
                     )}

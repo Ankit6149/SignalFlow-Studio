@@ -59,6 +59,7 @@ export function createBrowserPlatformReviewApplication({
     identityRepository,
     identityApplication,
     narrativeMemoryApplication,
+    recoverLocalDecisionStatus: true,
     inferenceAdapter: createBrowserInferenceAdapter({ fetchImpl }),
     workspaceId,
     userId,

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
 
 const component = await readFile(new URL("../components/SignalsWorkspace.js", import.meta.url), "utf8");
 
@@ -37,4 +38,42 @@ test("draft requirements are visible and optional details stay collapsed", () =>
   assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Privacy and optional details/);
   assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Filter saved thoughts/);
   assert.doesNotMatch(component, /className=\{styles\.stats\}|id="workspace-content"/);
+});
+
+test("saved thoughts reopen reviewable and approved drafts from the local inbox after refresh", () => {
+  const load = component.slice(component.indexOf("const reload = useCallback"), component.indexOf("const projectOptions"));
+  assert.match(load, /todayApplication\.listInbox\(\)\.catch\(\(\) => null\)/);
+  assert.match(load, /inbox\?\.decisions\.map\(\(item\) => item\.opportunity\?\.opportunityId\)/);
+  assert.match(load, /inbox\?\.comingUp\.map\(\(item\) => item\.opportunityId\)/);
+  assert.doesNotMatch(load, /prepareSignal|checkOwnerSession|evaluateSignal/);
+  assert.match(component, /indexSignalReviewOpportunities\(newestFirst, reviewOpportunityIds\)/);
+  assert.match(component, /reviewOpportunityBySignalId\.get\(signal\.signalId\)/);
+  assert.match(component, /isActive && reviewOpportunityId\s*\? \{ href: reviewHref\(reviewOpportunityId\)/);
+  assert.match(component, /feedback\?\.href \? feedback : savedReview/);
+  assert.match(component, /href=\{nextAction\.href\}>\{nextAction\.label\}<\/Link>/);
+});
+
+test("a reviewable opportunity belongs to its primary thought even when another thought is a source", () => {
+  const opportunities = [
+    { opportunityId: "grouped", signalIds: ["first", "second", "third"] },
+    { opportunityId: "second-own", signalIds: ["second"] },
+  ];
+  assert.deepEqual(
+    indexSignalReviewOpportunities(opportunities, new Set(["grouped", "second-own", "missing-opportunity"])),
+    new Map([["first", "grouped"], ["second", "second-own"]]),
+  );
+});
+
+test("recovery chooses the newest reviewable opportunity and skips thoughts with no inbox entry", () => {
+  const opportunities = [
+    { opportunityId: "new-unprepared", signalIds: ["first"] },
+    { opportunityId: "recent-review", signalIds: ["first"] },
+    { opportunityId: "old-review", signalIds: ["first"] },
+    { opportunityId: "unprepared", signalIds: ["second"] },
+  ];
+  assert.deepEqual(
+    indexSignalReviewOpportunities(opportunities, new Set(["recent-review", "old-review"])),
+    new Map([["first", "recent-review"]]),
+  );
+  assert.deepEqual(indexSignalReviewOpportunities(opportunities, new Set()), new Map());
 });

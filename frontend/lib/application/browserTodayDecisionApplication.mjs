@@ -4,6 +4,18 @@ import { createBrowserContentReviewRepository } from "../infrastructure/contentR
 import { createBrowserContentOpportunityRepository } from "../infrastructure/contentOpportunityAdapters.mjs";
 import { createBrowserContentSignalRepository } from "../infrastructure/contentSignalAdapters.mjs";
 
+export function indexSignalReviewOpportunities(newestFirst, reviewOpportunityIds) {
+  const bySignal = new Map();
+  for (const opportunity of newestFirst) {
+    // Planning uses the first signal as the draft source. Secondary signals are context.
+    const sourceSignalId = opportunity.signalIds?.[0];
+    if (sourceSignalId && reviewOpportunityIds.has(opportunity.opportunityId) && !bySignal.has(sourceSignalId)) {
+      bySignal.set(sourceSignalId, opportunity.opportunityId);
+    }
+  }
+  return bySignal;
+}
+
 export function createBrowserTodayDecisionApplication({
   getStorage,
   planningKey = "signalflow_content_planning_v1",

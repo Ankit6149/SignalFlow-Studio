@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserContentSignalApplication } from "../lib/application/browserContentSignalApplication.mjs";
 import { createBrowserContentOpportunityApplication } from "../lib/application/browserContentOpportunityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
+import { createBrowserTodayDecisionApplication, indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
 import { CONTENT_SIGNAL_KINDS } from "../lib/domain/contentSignals.mjs";
 import styles from "./SignalsWorkspace.module.css";
 import WorkspaceShell from "./WorkspaceShell";
@@ -117,11 +118,15 @@ function titleCase(value) {
   return String(value || "").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function reviewHref(opportunityId) {
+  return opportunityId ? `/today?opportunity=${encodeURIComponent(opportunityId)}` : "/today";
+}
+
 function preparationNotice(result) {
   const { status, code, failures = [], records, explanation } = result;
   const opportunityId = records?.opportunityId;
   const plan = opportunityId ? `/plan?opportunity=${encodeURIComponent(opportunityId)}` : "/plan";
-  const review = opportunityId ? `/today?opportunity=${encodeURIComponent(opportunityId)}` : "/today";
+  const review = reviewHref(opportunityId);
 
   if (status === "ready_for_judgment") {
     return { text: "Your drafts are ready to review.", href: review, label: "Review drafts", pause: true };
@@ -230,6 +235,7 @@ export default function SignalsWorkspace() {
   const [form, setForm] = useState(defaultForm);
   const [signals, setSignals] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
+  const [reviewOpportunityIds, setReviewOpportunityIds] = useState(() => new Set());
   const [libraryFilters, setLibraryFilters] = useState(DEFAULT_LIBRARY_FILTERS);
   const [busy, setBusy] = useState(false);
   const [ideaBusyId, setIdeaBusyId] = useState("");
@@ -262,18 +268,29 @@ export default function SignalsWorkspace() {
     workspaceId: LOCAL_WORKSPACE_ID,
   }), []);
 
+  const todayApplication = useMemo(() => createBrowserTodayDecisionApplication({
+    getStorage: () => window.localStorage,
+    signalKey: SIGNAL_STORAGE_KEY,
+    workspaceId: LOCAL_WORKSPACE_ID,
+  }), []);
+
   const reload = useCallback(async () => {
     try {
-      const [nextSignals, nextOpportunities] = await Promise.all([
+      const [nextSignals, nextOpportunities, inbox] = await Promise.all([
         application.listSignals({ includeArchived: true }),
         opportunityApplication.listRankedOpportunities({ includeRejected: true }),
+        todayApplication.listInbox().catch(() => null),
       ]);
       setSignals(nextSignals);
       setOpportunities(nextOpportunities);
+      setReviewOpportunityIds(new Set([
+        ...(inbox?.decisions.map((item) => item.opportunity?.opportunityId) || []),
+        ...(inbox?.comingUp.map((item) => item.opportunityId) || []),
+      ].filter(Boolean)));
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "Signals could not be loaded from this browser." });
     }
-  }, [application, opportunityApplication]);
+  }, [application, opportunityApplication, todayApplication]);
 
   useEffect(() => {
     reload();
@@ -317,7 +334,7 @@ export default function SignalsWorkspace() {
     });
   }, [libraryFilters, signals]);
 
-  const opportunityBySignalId = useMemo(() => {
+  const { opportunityBySignalId, reviewOpportunityBySignalId } = useMemo(() => {
     const bySignal = new Map();
     const newestFirst = [...opportunities].sort((left, right) => (
       Date.parse(right.updatedAt || right.createdAt || "") - Date.parse(left.updatedAt || left.createdAt || "")
@@ -327,8 +344,11 @@ export default function SignalsWorkspace() {
         if (!bySignal.has(signalId)) bySignal.set(signalId, opportunity);
       }
     }
-    return bySignal;
-  }, [opportunities]);
+    return {
+      opportunityBySignalId: bySignal,
+      reviewOpportunityBySignalId: indexSignalReviewOpportunities(newestFirst, reviewOpportunityIds),
+    };
+  }, [opportunities, reviewOpportunityIds]);
 
   useEffect(() => {
     const signalId = new URLSearchParams(window.location.search).get("signal");
@@ -600,6 +620,11 @@ export default function SignalsWorkspace() {
                 const isActive = !["ignored", "archived", "snoozed"].includes(signal.status);
                 const currentOpportunity = opportunityBySignalId.get(signal.signalId) || null;
                 const feedback = notice?.signalId === signal.signalId ? notice : null;
+                const reviewOpportunityId = reviewOpportunityBySignalId.get(signal.signalId);
+                const savedReview = isActive && reviewOpportunityId
+                  ? { href: reviewHref(reviewOpportunityId), label: "Review drafts" }
+                  : null;
+                const nextAction = feedback?.href ? feedback : savedReview;
                 return (
                   <article className={styles.signalCard} key={signal.signalId} tabIndex={-1} ref={focusSignalId === signal.signalId ? focusedSignalRef : null}>
                     <div className={styles.signalMeta}>
@@ -631,9 +656,9 @@ export default function SignalsWorkspace() {
                           <h3>{signal.headline}</h3>
                         </div>
                         <div className={styles.signalActions}>
-                          {feedback?.href && <Link className={styles.primaryLink} ref={nextActionRef} href={feedback.href}>{feedback.label}</Link>}
+                          {nextAction && <Link className={styles.primaryLink} ref={feedback?.href ? nextActionRef : undefined} href={nextAction.href}>{nextAction.label}</Link>}
                           {isActive && !feedback?.pause && !feedback?.unlock && (
-                            <button type="button" className={feedback?.href ? styles.quietButton : styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>
+                            <button type="button" className={nextAction ? styles.quietButton : styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>
                               {prepareBusyId === signal.signalId ? (PREPARE_STAGE_LABELS[prepareStage] || "Preparing…") : "Prepare for review"}
                             </button>
                           )}

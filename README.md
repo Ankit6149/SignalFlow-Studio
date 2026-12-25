@@ -103,12 +103,12 @@ Future architecture in `docs/` is a build contract, **not a capability claim**.
 
 The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
 
-1. Open **Signals**, enter a thought or choose **Use an example**, then select **Save thought**. Saving only uses this browser.
-2. Select **Prepare for review** below the saved thought. If prompted, unlock the owner session or save a Voice profile and return to the thought. SignalFlow may ask for a decision in Plan or recommend keeping the thought as a note.
-3. Open **Review drafts**. Read the LinkedIn and X drafts that were prepared and approve the exact versions you want to use. You can request changes or reject a draft.
-4. Under **Ready to copy**, copy the approved text. **View approved text** also lets you select it manually if clipboard access is unavailable.
+1. From the landing page, choose **Capture your first Signal**. Enter a thought or choose **Use an example**, then select **Save thought**. Your thought is saved in this browser.
+2. On the saved thought, select **Prepare for review**. If asked to unlock, unlock beside the thought and select **Prepare for review** again. For first-time Voice setup, choose **Set up Voice**, **Save Voice**, and **Back to your thought**, then select **Prepare for review** again. SignalFlow may ask for a decision in Plan or recommend keeping the thought as a note.
+3. Select **Review drafts** on the saved thought. Read the LinkedIn and X drafts and approve each exact version you want to use. If you refresh Capture, open **Review drafts** again from the same thought.
+4. Under **Ready to copy**, use **Copy LinkedIn text** or **Copy X text**. **View approved text** opens selectable text for manual copying. Refreshing Review in the same browser retains the approved drafts.
 
-Drafting requires a permitted, configured model route. A hosted deployment without an owner lock reports that setup is required. A locked session can be unlocked beside the saved thought. When no model route is available, the thought stays saved and you can retry after the route is restored.
+Drafting requires a permitted model route. If SignalFlow reports that drafting needs a working model route, your thought stays saved even after a refresh. Return to that thought and select **Prepare for review** after the owner restores the route. A hosted deployment without an owner lock reports that owner access must be set up.
 
 SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
 

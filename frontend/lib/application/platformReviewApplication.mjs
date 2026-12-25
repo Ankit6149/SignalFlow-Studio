@@ -63,6 +63,7 @@ export function createPlatformReviewApplication({
   identityRepository,
   identityApplication,
   narrativeMemoryApplication = null,
+  recoverLocalDecisionStatus = false,
   inferenceAdapter,
   workspaceId = "local-personal",
   userId = "owner",
@@ -376,9 +377,18 @@ export function createPlatformReviewApplication({
       if (context.variant.currentRevisionId === revisionId && currentVariant.currentRevisionId === revisionId) {
         const status = decision === APPROVAL_DECISIONS.APPROVED ? VARIANT_STATUSES.APPROVED : VARIANT_STATUSES.REJECTED;
         if (typeof plans.updateCurrentVariantStatus === "function") {
-          if (!await plans.updateCurrentVariantStatus(currentVariant.platformVariantId, revisionId, status, now)) {
-            assertExpectedCurrent(await requireVariant(currentVariant.platformVariantId), revisionId);
-            throw staleDecisionError();
+          try {
+            if (!await plans.updateCurrentVariantStatus(currentVariant.platformVariantId, revisionId, status, now)) {
+              assertExpectedCurrent(await requireVariant(currentVariant.platformVariantId), revisionId);
+              throw staleDecisionError();
+            }
+          } catch (error) {
+            if (!recoverLocalDecisionStatus || error?.name !== "QuotaExceededError") throw error;
+            // The exact decision is stored. Recover if only the browser's cached status failed to save.
+            await contextForRevision(currentVariant.platformVariantId, revisionId, { expectedCurrentRevisionId: revisionId });
+            if (decision === APPROVAL_DECISIONS.APPROVED) {
+              assertExpectedReview(await latestReviewForRevision(revisionId), approvalRecord.platformVariantReviewId);
+            }
           }
         } else {
           await plans.upsert(normalizePlatformVariant({ ...currentVariant, status, updatedAt: now }));

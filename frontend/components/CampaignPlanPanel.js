@@ -65,6 +65,7 @@ function ContentPieceProduction({
   onGenerate,
   onChanged,
 }) {
+  const [activeVariantId, setActiveVariantId] = useState("");
   const piece = pieceBundle.contentPiece;
   const variants = pieceBundle.variants || [];
   const rows = generationBundle?.variants || variants.map((variant) => ({ variant, currentRevision: null, history: [] }));
@@ -188,7 +189,6 @@ export default function CampaignPlanPanel({ opportunity, selectedAngle }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(formFromStrategy(null));
   const [activeContentPieceId, setActiveContentPieceId] = useState("");
-  const [activeVariantId, setActiveVariantId] = useState("");
   const [addingPiece, setAddingPiece] = useState(false);
   const [pieceForm, setPieceForm] = useState(emptyPieceForm);
 

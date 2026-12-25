@@ -580,6 +580,7 @@ export function projectOwnerComingUp({
   reviewRecords = [],
   opportunityRecords = [],
   workspaceId = "local-personal",
+  recoverLocalDecisionStatus = false,
 } = {}) {
   const ownerWorkspaceId = required(workspaceId, "workspaceId");
   const planning = planningRecords.filter((record) => record?.workspaceId === ownerWorkspaceId);
@@ -603,7 +604,9 @@ export function projectOwnerComingUp({
   for (const variant of planning
     .filter((record) => record?.kind === "PlatformVariant")
     .map(normalizePlatformVariant)) {
-    if (variant.status !== VARIANT_STATUSES.APPROVED || !variant.currentRevisionId) continue;
+    const statusMayLagDecision = recoverLocalDecisionStatus
+      && [VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.REJECTED].includes(variant.status);
+    if (!(variant.status === VARIANT_STATUSES.APPROVED || statusMayLagDecision) || !variant.currentRevisionId) continue;
     const strategy = strategies.get(variant.narrativeStrategyId);
     const piece = pieces.get(variant.contentPieceId);
     const revision = revisions.get(variant.currentRevisionId);
@@ -633,7 +636,7 @@ export function projectOwnerComingUp({
       destination: variant.destination,
       platformVariantId: variant.platformVariantId,
       platformVariantRevisionId: variant.currentRevisionId,
-      status: variant.status,
+      status: VARIANT_STATUSES.APPROVED,
       content: revision.content,
       segments: revision.segments,
     });
@@ -661,6 +664,7 @@ export function createTodayDecisionApplication({
   contentOpportunityRepository,
   durableJobRepository = null,
   workspaceId = "local-personal",
+  recoverLocalDecisionStatus = false,
 } = {}) {
   const planning = assertPort("contentPlanningRepository", contentPlanningRepository);
   const reviews = assertPort("contentReviewRepository", contentReviewRepository);
@@ -706,6 +710,7 @@ export function createTodayDecisionApplication({
         reviewRecords: records.reviewRecords,
         opportunityRecords: records.opportunityRecords,
         workspaceId: ownerWorkspaceId,
+        recoverLocalDecisionStatus,
       }),
     });
   }

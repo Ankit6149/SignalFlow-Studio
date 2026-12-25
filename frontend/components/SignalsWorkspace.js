@@ -7,6 +7,7 @@ import { createBrowserContentOpportunityApplication } from "../lib/application/b
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication, indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
 import { CONTENT_SIGNAL_KINDS } from "../lib/domain/contentSignals.mjs";
+import { assertRemoteInferenceAllowed } from "../lib/inference/inferenceTasks.mjs";
 import styles from "./SignalsWorkspace.module.css";
 import WorkspaceShell from "./WorkspaceShell";
 import OwnerSessionUnlockPanel, { checkOwnerSession } from "./OwnerSessionUnlockPanel";
@@ -143,6 +144,9 @@ function preparationNotice(result) {
   if (codes.includes("inference_route_unavailable")) {
     return { text: "Drafting needs a working model route. Ask the workspace owner to configure or restore one, then try again. Your thought is saved.", type: "error", ...availableDrafts };
   }
+  if (status === "blocked_privacy" || codes.includes("inference_privacy_route_denied")) {
+    return { text: "Your thought is saved and kept in this browser. Its privacy setting blocks hosted drafting. Keep it as a note or save a separate, shareable thought for a permitted model route.", type: "error", ...availableDrafts };
+  }
   if (hasReviewedDrafts) {
     return { text: "Some drafts are ready. You can review them now or retry preparation for the remaining drafts.", ...availableDrafts };
   }
@@ -154,9 +158,6 @@ function preparationNotice(result) {
   }
   if (status === "not_worth_posting") {
     return { text: explanation || "SignalFlow recommends keeping this thought as a note." };
-  }
-  if (status === "blocked_privacy") {
-    return { text: "The available model route cannot process this thought under its saved privacy setting. Your thought is saved.", type: "error" };
   }
   return {
     text: "Preparation could not finish. Your thought is saved and you can try again.",
@@ -435,6 +436,9 @@ export default function SignalsWorkspace() {
     setMessage(null);
     setNotice(null);
     try {
+      const signal = await application.readSignal(signalId);
+      if (!signal) throw new Error("This thought is no longer saved in this browser.");
+      assertRemoteInferenceAllowed(signal.privacyClassification);
       const access = await checkOwnerSession().catch(() => "unavailable");
       if (access !== "ready") {
         const feedback = access === "unavailable"

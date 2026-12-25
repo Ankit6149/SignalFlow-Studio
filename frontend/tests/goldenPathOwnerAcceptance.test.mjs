@@ -497,3 +497,88 @@ test("a timed-out destination can resume exact checks without regenerating succe
   assert.equal(ready.comingUp.length, 0);
   assert.equal(callLog.filter((call) => call.taskType === "platform_variant" && call.destination === "linkedin").length, 1);
 });
+
+test("browser preparation keeps Device-private and Restricted input off the inference transport", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { getStorage } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const signals = createBrowserContentSignalApplication(options);
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  for (const privacyClassification of ["device_private", "restricted"]) {
+    const signal = await signals.createManualSignal({
+      headline: "Synthetic protected fixture",
+      summary: "Synthetic summary that must stay in browser storage.",
+      boundaryNote: "Synthetic boundary that must stay in browser storage.",
+      privacyClassification,
+    });
+    const result = await autopilot.prepareSignal(signal.signalId);
+    assert.equal(result.status, "blocked_privacy");
+    assert.equal(result.code, "inference_privacy_route_denied");
+    assert.equal(result.records.opportunityId, null);
+    assert.deepEqual(await signals.readSignal(signal.signalId), signal);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("browser reload recovers exact approval when the second storage write exceeds quota", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl };
+  const autopilot = createBrowserGoldenPathAutopilotApplication(options);
+  const prepared = await autopilot.prepareSignal(signal.signalId);
+  assert.equal(prepared.status, "ready_for_judgment");
+  const before = await createBrowserTodayDecisionApplication(options).listInbox();
+  const draft = before.decisions.find((item) => item.destination === "linkedin");
+  const set = storage.setItem;
+  let failureCount = 0;
+  storage.setItem = (key, value) => {
+    if (key === "signalflow_content_planning_v1" && JSON.parse(value).some((record) => (
+      record.platformVariantId === draft.platformVariantId && record.status === "approved"
+    ))) {
+      failureCount += 1;
+      assert.ok(JSON.parse(storage.getItem("signalflow_content_reviews_v1")).some((record) => (
+        record.kind === "PlatformVariantApproval"
+        && record.platformVariantRevisionId === draft.platformVariantRevisionId
+        && record.platformVariantReviewId === draft.platformVariantReviewId
+      )));
+      throw new DOMException("Synthetic quota failure", "QuotaExceededError");
+    }
+    set(key, value);
+  };
+  const checkpoint = calls.length;
+  const reviews = createBrowserPlatformReviewApplication(options);
+  await reviews.approveRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    expectedReviewId: draft.platformVariantReviewId,
+  });
+  assert.equal(failureCount, 1);
+  const reopenedToday = createBrowserTodayDecisionApplication(options);
+  const reopenedPlanReview = createBrowserPlatformReviewApplication(options);
+  const plan = await reopenedPlanReview.getReviewBundle(draft.platformVariantId);
+  assert.equal(plan.variant.status, "review");
+  assert.equal(plan.approvalValid, true);
+  const inbox = await reopenedToday.listInbox();
+  assert.deepEqual(inbox.decisions.map((item) => item.destination), ["x"]);
+  assert.deepEqual(inbox.comingUp.flatMap((item) => item.destinations).map((item) => [
+    item.destination, item.platformVariantRevisionId, item.content,
+  ]), [["linkedin", draft.platformVariantRevisionId, draft.content]]);
+  assert.equal(calls.length, checkpoint);
+
+  const latestReview = await reopenedPlanReview.reviewRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    refresh: true,
+  });
+  assert.notEqual(latestReview.platformVariantReviewId, draft.platformVariantReviewId);
+  assert.equal((await reopenedPlanReview.getReviewBundle(draft.platformVariantId)).approvalValid, false);
+  const stale = await reopenedToday.listInbox();
+  assert.equal(stale.comingUp.length, 0);
+  assert.equal(stale.decisions.find((item) => item.destination === "linkedin").platformVariantReviewId, latestReview.platformVariantReviewId);
+  await assert.rejects(reopenedPlanReview.approveRevision(draft.platformVariantId, draft.platformVariantRevisionId, {
+    expectedCurrentRevisionId: draft.platformVariantRevisionId,
+    expectedReviewId: draft.platformVariantReviewId,
+  }), { code: "stale_review_context" });
+});

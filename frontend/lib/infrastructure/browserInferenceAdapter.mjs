@@ -1,5 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
-import { normalizeInferenceTask, INFERENCE_TASK_TYPES } from "../inference/inferenceTasks.mjs";
+import { assertRemoteInferenceAllowed, normalizeInferenceTask, INFERENCE_TASK_TYPES } from "../inference/inferenceTasks.mjs";
 import { normalizeOpportunityEvaluation } from "../domain/contentOpportunities.mjs";
 import { normalizeStrategyProposal } from "../domain/contentPlanning.mjs";
 import { acceptProjectContextSynthesis } from "../ai/projectContextSynthesis.mjs";
@@ -63,6 +63,8 @@ export function createBrowserInferenceAdapter({ fetchImpl } = {}) {
   return assertPort("inferenceAdapter", {
     async execute({ task: taskInput, input = {} } = {}) {
       const task = normalizeInferenceTask(taskInput);
+      // A same-origin API still receives the browser's payload, even for a server-side local model.
+      assertRemoteInferenceAllowed(task.dataClassification);
       const route = TASK_ROUTES[task.taskType];
       if (!route) throw new TypeError(`No browser inference route is registered for ${task.taskType}.`);
       const response = await executeFetch(route.endpoint, {

@@ -77,3 +77,9 @@ test("recovery chooses the newest reviewable opportunity and skips thoughts with
   );
   assert.deepEqual(indexSignalReviewOpportunities(opportunities, new Set()), new Map());
 });
+
+test("Capture reads the saved classification and checks privacy before requesting owner access", () => {
+  const action = component.slice(component.indexOf("async function runDraftAction"), component.indexOf("async function prepareForReview"));
+  assert.match(action, /await application\.readSignal\(signalId\)[\s\S]*assertRemoteInferenceAllowed\(signal\.privacyClassification\)[\s\S]*await checkOwnerSession\(\)/);
+  assert.match(component, /inference_privacy_route_denied[\s\S]*Your thought is saved and kept in this browser/);
+});

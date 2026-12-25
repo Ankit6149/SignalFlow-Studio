@@ -30,5 +30,6 @@ export function createBrowserTodayDecisionApplication({
     contentOpportunityRepository: createBrowserContentOpportunityRepository({ getStorage, key: opportunityKey }),
     contentSignalRepository: createBrowserContentSignalRepository({ getStorage, key: signalKey }),
     workspaceId,
+    recoverLocalDecisionStatus: true,
   });
 }

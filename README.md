@@ -110,6 +110,10 @@ The demonstrated loop today is the browser-local owner Golden Path 1. With an un
 
 Drafting requires a permitted model route. If SignalFlow reports that drafting needs a working model route, your thought stays saved even after a refresh. Return to that thought and select **Prepare for review** after the owner restores the route. A hosted deployment without an owner lock reports that owner access must be set up.
 
+Device-private and Restricted thoughts stay in this browser. For an interrupted browser draft, open **Review** and use **Retry destination** on the unfinished draft. Reloading this page does not restart drafting.
+
+The first-use regression uses synthetic inference responses and browser-local storage. Live owner sign-in, real-provider drafting, and hosted database recovery and concurrent approval still require separate acceptance.
+
 SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
 
 Golden Path 2 remains in owner acceptance. Owners preparing that live run should follow [docs/GP2_ACCEPTANCE_RUNBOOK.md](docs/GP2_ACCEPTANCE_RUNBOOK.md), which sequences the Gate-C checks and records evidence only in the GP2 acceptance ledger. For a truthful GP1-only demo script and manual channel drafts, see [docs/LAUNCH_KIT.md](docs/LAUNCH_KIT.md).

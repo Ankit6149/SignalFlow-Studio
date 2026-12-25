@@ -333,6 +333,7 @@ test("Today Coming up projects only exact approved destination variants and neve
   assert.equal(comingUp[0].destinations.length, 1);
   assert.equal(comingUp[0].destinations[0].destination, "linkedin");
   assert.equal(comingUp[0].destinations[0].platformVariantRevisionId, "revision-today-1");
+  assert.equal(comingUp[0].destinations[0].sourceSignalId, fixture.review.sourceSignalId);
   assert.equal(comingUp[0].destinations[0].content, fixture.revision.content);
   assert.equal("scheduledAt" in comingUp[0], false);
   assert.equal("publishAt" in comingUp[0], false);

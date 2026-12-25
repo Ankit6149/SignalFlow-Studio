@@ -44,18 +44,20 @@ export async function POST(request) {
     }
 
     const recovery = createProductionGp2OpportunityRecoveryApplication();
-    const result = await recovery.requeueBlocked({ limit: MAX_RECOVERY_JOBS });
-    const recoveredCount = Math.max(0, Math.min(MAX_RECOVERY_JOBS, Number(result?.recoveredCount || 0)));
-    const processingBudget = Math.max(0, Math.min(recoveredCount, Number(result?.processingBudget || 0)));
+    const { workspaceId, jobIds } = await recovery.requeueBlocked({ limit: MAX_RECOVERY_JOBS });
+    const recoveredCount = jobIds.length;
 
-    if (processingBudget > 0) {
+    if (recoveredCount > 0) {
       const origin = new URL(request.url).origin;
       after(async () => {
         try {
           const worker = createProductionSignalOpportunityWorker({ origin });
-          for (let index = 0; index < processingBudget; index += 1) {
-            const outcome = await worker.processNext();
-            if (outcome?.status === "idle") break;
+          for (const jobId of jobIds) {
+            try {
+              await worker.processNext({ workspaceId, jobId });
+            } catch {
+              // The owner can resume this job after its lease expires.
+            }
           }
         } catch {
           // Requeued jobs remain durable and can be retried by the same owner-safe recovery path.
@@ -66,8 +68,8 @@ export async function POST(request) {
     return json({
       ok: true,
       recoveredCount,
-      processingStarted: processingBudget > 0,
-    }, processingBudget > 0 ? 202 : 200);
+      processingStarted: recoveredCount > 0,
+    }, recoveredCount > 0 ? 202 : 200);
   } catch {
     return json({
       ok: false,

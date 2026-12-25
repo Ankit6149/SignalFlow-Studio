@@ -236,7 +236,7 @@ export default function SignalsWorkspace() {
   const [form, setForm] = useState(defaultForm);
   const [signals, setSignals] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
-  const [reviewOpportunityIds, setReviewOpportunityIds] = useState(() => new Set());
+  const [reviewInbox, setReviewInbox] = useState(null);
   const [libraryFilters, setLibraryFilters] = useState(DEFAULT_LIBRARY_FILTERS);
   const [busy, setBusy] = useState(false);
   const [ideaBusyId, setIdeaBusyId] = useState("");
@@ -284,10 +284,7 @@ export default function SignalsWorkspace() {
       ]);
       setSignals(nextSignals);
       setOpportunities(nextOpportunities);
-      setReviewOpportunityIds(new Set([
-        ...(inbox?.decisions.map((item) => item.opportunity?.opportunityId) || []),
-        ...(inbox?.comingUp.map((item) => item.opportunityId) || []),
-      ].filter(Boolean)));
+      setReviewInbox(inbox);
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "Signals could not be loaded from this browser." });
     }
@@ -347,9 +344,9 @@ export default function SignalsWorkspace() {
     }
     return {
       opportunityBySignalId: bySignal,
-      reviewOpportunityBySignalId: indexSignalReviewOpportunities(newestFirst, reviewOpportunityIds),
+      reviewOpportunityBySignalId: indexSignalReviewOpportunities(newestFirst, reviewInbox),
     };
-  }, [opportunities, reviewOpportunityIds]);
+  }, [opportunities, reviewInbox]);
 
   useEffect(() => {
     const signalId = new URLSearchParams(window.location.search).get("signal");

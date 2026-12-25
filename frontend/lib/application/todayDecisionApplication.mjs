@@ -636,6 +636,7 @@ export function projectOwnerComingUp({
       destination: variant.destination,
       platformVariantId: variant.platformVariantId,
       platformVariantRevisionId: variant.currentRevisionId,
+      sourceSignalId: review.sourceSignalId,
       status: VARIANT_STATUSES.APPROVED,
       content: revision.content,
       segments: revision.segments,

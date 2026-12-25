@@ -30,11 +30,11 @@ function iso(value, field) {
 
 function safeErrorCodes(values) {
   if (!Array.isArray(values) || values.length === 0) {
-    throw new TypeError("requeueDead requires at least one recoverable error code.");
+    throw new TypeError("requeueRecoverable requires at least one recoverable error code.");
   }
   const normalized = [...new Set(values.map((value) => String(value || "").trim().toLowerCase()))];
   if (!normalized.length || normalized.length > 20 || normalized.some((value) => !SAFE_ERROR_CODE.test(value) || value.length > 160)) {
-    throw new TypeError("requeueDead error codes must be bounded stable identifiers.");
+    throw new TypeError("requeueRecoverable error codes must be bounded stable identifiers.");
   }
   return normalized;
 }
@@ -96,18 +96,22 @@ RETURNING *`, [stableJobId(normalizedSignalId), owner, normalizedSignalId, JOB_T
     return rows[0] ? jobFromRow(rows[0]) : null;
   }
 
-  async function claimNext({ now, leaseSeconds = 90 } = {}) {
+  async function claimNext({ now, leaseSeconds = 90, jobId, workspaceId } = {}) {
     const at = iso(now, "now");
     const lease = Math.max(15, Math.min(300, Number(leaseSeconds) || 90));
+    const targeted = jobId !== undefined || workspaceId !== undefined;
+    const targetJob = targeted ? required(jobId, "jobId") : null;
+    const targetWorkspace = targeted ? required(workspaceId, "workspaceId") : null;
     const rows = resultRows(await db.query(`
 WITH candidate AS (
   SELECT job_id
   FROM sf_signal_opportunity_jobs
-  WHERE (
+  WHERE ($3::text IS NULL OR (job_id = $3 AND workspace_id = $4))
+    AND ((
       status = 'pending' AND available_at <= $1::timestamptz
     ) OR (
       status = 'processing' AND lease_until <= $1::timestamptz
-    )
+    ))
   ORDER BY available_at ASC, created_at ASC, job_id ASC
   FOR UPDATE SKIP LOCKED
   LIMIT 1
@@ -120,11 +124,11 @@ SET
   updated_at = $1::timestamptz
 FROM candidate
 WHERE jobs.job_id = candidate.job_id
-RETURNING jobs.*`, [at, lease]));
+RETURNING jobs.*`, [at, lease, targetJob, targetWorkspace]));
     return rows[0] ? jobFromRow(rows[0]) : null;
   }
 
-  async function complete(jobId, { opportunityId, now } = {}) {
+  async function complete(jobId, { opportunityId, now, leaseUntil } = {}) {
     const normalizedId = required(jobId, "jobId");
     const normalizedOpportunityId = required(opportunityId, "opportunityId");
     const at = iso(now, "now");
@@ -132,8 +136,8 @@ RETURNING jobs.*`, [at, lease]));
 UPDATE sf_signal_opportunity_jobs
 SET status = 'completed', opportunity_id = $2, completed_at = $3::timestamptz,
     lease_until = NULL, last_error_code = NULL, updated_at = $3::timestamptz
-WHERE job_id = $1 AND status = 'processing'
-RETURNING *`, [normalizedId, normalizedOpportunityId, at]));
+WHERE job_id = $1 AND status = 'processing' AND lease_until = $4::timestamptz
+RETURNING *`, [normalizedId, normalizedOpportunityId, at, iso(leaseUntil, "leaseUntil")]));
     if (rows.length !== 1) throw new Error(`Signal opportunity job ${normalizedId} is not claimable for completion.`);
     return jobFromRow(rows[0]);
   }
@@ -141,6 +145,7 @@ RETURNING *`, [normalizedId, normalizedOpportunityId, at]));
   async function fail(jobId, {
     errorCode = "opportunity_evaluation_failed",
     now,
+    leaseUntil,
     retryDelaySeconds = 60,
     maxAttempts = 5,
   } = {}) {
@@ -158,13 +163,13 @@ SET
   lease_until = NULL,
   last_error_code = $2,
   updated_at = $5::timestamptz
-WHERE job_id = $1 AND status = 'processing'
-RETURNING *`, [normalizedId, code, retryAt, attempts, at]));
+WHERE job_id = $1 AND status = 'processing' AND lease_until = $6::timestamptz
+RETURNING *`, [normalizedId, code, retryAt, attempts, at, iso(leaseUntil, "leaseUntil")]));
     if (rows.length !== 1) throw new Error(`Signal opportunity job ${normalizedId} is not claimable for failure handling.`);
     return jobFromRow(rows[0]);
   }
 
-  async function requeueDead({ workspaceId, errorCodes, now, limit = 5 } = {}) {
+  async function requeueRecoverable({ workspaceId, errorCodes, now, limit = 5 } = {}) {
     const owner = required(workspaceId, "workspaceId");
     const codes = safeErrorCodes(errorCodes);
     const at = iso(now, "now");
@@ -175,22 +180,25 @@ WITH candidates AS (
   FROM sf_signal_opportunity_jobs
   WHERE workspace_id = $1
     AND job_type = $2
-    AND status = 'dead'
     AND last_error_code = ANY($3::text[])
-  ORDER BY updated_at ASC, created_at ASC, job_id ASC
+    AND (
+      status = 'dead'
+      OR (status = 'pending' AND available_at <= $5::timestamptz)
+      OR (status = 'processing' AND lease_until <= $5::timestamptz)
+    )
+  ORDER BY (status = 'dead') ASC, updated_at ASC, created_at ASC, job_id ASC
   FOR UPDATE SKIP LOCKED
   LIMIT $4::integer
 )
 UPDATE sf_signal_opportunity_jobs jobs
 SET
   status = 'pending',
-  attempt_count = 0,
-  available_at = $5::timestamptz,
+  attempt_count = CASE WHEN jobs.status = 'dead' THEN 0 ELSE jobs.attempt_count END,
+  available_at = CASE WHEN jobs.status = 'pending' THEN jobs.available_at ELSE $5::timestamptz END,
   lease_until = NULL,
   opportunity_id = NULL,
-  last_error_code = NULL,
   completed_at = NULL,
-  updated_at = $5::timestamptz
+  updated_at = CASE WHEN jobs.status = 'pending' THEN jobs.updated_at ELSE $5::timestamptz END
 FROM candidates
 WHERE jobs.job_id = candidates.job_id
   AND jobs.workspace_id = $1
@@ -198,7 +206,7 @@ RETURNING jobs.*`, [owner, JOB_TYPE, codes, boundedLimit, at]));
     return rows.map(jobFromRow);
   }
 
-  return Object.freeze({ enqueue, get, claimNext, complete, fail, requeueDead });
+  return Object.freeze({ enqueue, get, claimNext, complete, fail, requeueRecoverable });
 }
 
 export { JOB_TYPE as SIGNAL_OPPORTUNITY_JOB_TYPE, jobFromRow as signalOpportunityJobFromRow };

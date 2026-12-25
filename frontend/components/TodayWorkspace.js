@@ -76,6 +76,7 @@ function RevisionPreview({ item }) {
 
 function canRetryWork(item) {
   return (item.stage === "generation_failed" && item.retryable)
+    || (item.origin === "local" && item.stage === "generating")
     || (item.stage === "checks_pending" && Boolean(item.platformVariantRevisionId));
 }
 
@@ -100,7 +101,9 @@ function TodayWorkStateSection({ items, label, description, tone, onRetry, busyI
               <div className={styles.workStateCopy}>
                 <strong>{item.label}</strong>
                 <p>{item.strategyTitle || item.opportunityTitle || "Editorial work"}</p>
-                <small>{item.explanation}</small>
+                <small>{item.origin === "local" && item.stage === "generating"
+                  ? "If drafting was interrupted, retry this destination. Reloading leaves saved drafts in place and does not restart generation."
+                  : item.explanation}</small>
                 {item.correlationId && <code>Recovery ref · {item.correlationId}</code>}
               </div>
               <div className={styles.workStateActions}>
@@ -352,7 +355,9 @@ export default function TodayWorkspace() {
       } else {
         const revisionId = item.stage === "checks_pending"
           ? item.platformVariantRevisionId
-          : (await generationApplication.generateVariant(item.platformVariantId, {
+          : (await generationApplication.generateVariant(item.platformVariantId, item.stage === "generating" ? {
+              expectedGenerationUpdatedAt: item.updatedAt,
+            } : {
               expectedFailureUpdatedAt: item.updatedAt,
             })).platformVariantRevisionId;
         await reviewApplication.reviewRevision(item.platformVariantId, revisionId, {

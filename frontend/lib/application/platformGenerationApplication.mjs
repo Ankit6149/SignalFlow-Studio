@@ -181,13 +181,17 @@ export function createPlatformGenerationApplication({
       || current.updatedAt !== expected.updatedAt) throw staleGeneration();
   }
 
-  async function generateVariant(platformVariantId, { refresh = false, expectedFailureUpdatedAt } = {}) {
+  async function generateVariant(platformVariantId, { refresh = false, expectedFailureUpdatedAt, expectedGenerationUpdatedAt } = {}) {
     const variant = await requireVariant(platformVariantId);
     const retryingFailure = expectedFailureUpdatedAt !== undefined;
+    const retryingInterrupted = expectedGenerationUpdatedAt !== undefined;
+    const guardedLocalWrite = typeof plans.replaceVariantIfUnchanged === "function";
     if (retryingFailure && (variant.status !== VARIANT_STATUSES.FAILED
       || variant.updatedAt !== expectedFailureUpdatedAt || variant.generationFailure?.retryable !== true)) {
       throw staleGeneration();
     }
+    if (retryingInterrupted && (!guardedLocalWrite || variant.status !== VARIANT_STATUSES.GENERATING
+      || variant.updatedAt !== expectedGenerationUpdatedAt)) throw staleGeneration();
     if (variant.status === VARIANT_STATUSES.OMITTED) {
       const error = new Error(`${variant.destination === "x" ? "X" : "LinkedIn"} is explicitly omitted by the approved campaign plan.`);
       error.code = "platform_variant_omitted";
@@ -219,9 +223,12 @@ export function createPlatformGenerationApplication({
 
     const inputFingerprint = generationFingerprint({ strategy, contentPiece, variant, sourceSignal, identityBundle, styleMemory });
     const current = await currentRevisionForVariant(variant);
-    if (!refresh && current?.inputFingerprint === inputFingerprint && current.strategyRevision === strategy.strategyRevision) return current;
+    if (!refresh && !retryingInterrupted && current?.inputFingerprint === inputFingerprint && current.strategyRevision === strategy.strategyRevision) return current;
 
-    const now = appClock.now();
+    const startedAt = appClock.now();
+    const now = guardedLocalWrite && startedAt <= variant.updatedAt
+      ? new Date(Date.parse(variant.updatedAt) + 1).toISOString()
+      : startedAt;
     const identityContext = await identityApplication.createIdentityContextSnapshot({
       platform: variant.destination,
       projectId: strategy.projectId || null,
@@ -251,7 +258,12 @@ export function createPlatformGenerationApplication({
     });
 
     if (retryingFailure) await assertGenerationState(variant);
-    const generating = await plans.upsert(normalizePlatformVariant({ ...variant, status: VARIANT_STATUSES.GENERATING, updatedAt: now }));
+    const generating = normalizePlatformVariant({ ...variant, status: VARIANT_STATUSES.GENERATING, updatedAt: now });
+    if (guardedLocalWrite) {
+      if (!await plans.replaceVariantIfUnchanged(variant, generating)) throw staleGeneration();
+    } else {
+      await plans.upsert(generating);
+    }
     try {
       const result = await inference.execute({
         task,
@@ -289,23 +301,35 @@ export function createPlatformGenerationApplication({
         },
         createdAt: now,
       });
+      if (guardedLocalWrite) {
+        const nextVariant = attachPlatformVariantRevision(generating, revision, now);
+        if (!await plans.replaceVariantIfUnchanged(generating, nextVariant, revision)) throw staleGeneration();
+        return revision;
+      }
       if (retryingFailure) await assertGenerationState(generating);
       const persistedRevision = await plans.upsert(revision);
       if (retryingFailure) await assertGenerationState(generating);
       await plans.upsert(attachPlatformVariantRevision(variant, persistedRevision, now));
       return persistedRevision;
     } catch (error) {
+      if (error?.code === "stale_generation_context") throw error;
       if (retryingFailure) await assertGenerationState(generating);
       const normalizedError = normalizeProviderError(error);
       const failure = providerErrorPayload(normalizedError);
-      const failedAt = appClock.now();
-      await plans.upsert(markPlatformVariantGenerationFailed(variant, failedAt, {
+      const endedAt = appClock.now();
+      const failedAt = guardedLocalWrite && endedAt < now ? now : endedAt;
+      const failed = markPlatformVariantGenerationFailed(variant, failedAt, {
         code: failure.code,
         retryable: failure.retryable,
         recoveryAction: failure.recoveryAction,
         correlationId: failure.correlationId || null,
         failedAt,
-      }));
+      });
+      if (guardedLocalWrite) {
+        if (!await plans.replaceVariantIfUnchanged(generating, failed)) throw staleGeneration();
+      } else {
+        await plans.upsert(failed);
+      }
       throw normalizedError;
     }
   }

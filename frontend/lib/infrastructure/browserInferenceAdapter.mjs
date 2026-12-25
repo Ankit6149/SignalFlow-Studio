@@ -67,11 +67,20 @@ export function createBrowserInferenceAdapter({ fetchImpl } = {}) {
       assertRemoteInferenceAllowed(task.dataClassification);
       const route = TASK_ROUTES[task.taskType];
       if (!route) throw new TypeError(`No browser inference route is registered for ${task.taskType}.`);
-      const response = await executeFetch(route.endpoint, {
+      const request = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task, input }),
-      });
+      };
+      let response;
+      try {
+        response = await executeFetch(route.endpoint, request);
+      } catch (cause) {
+        if (cause?.name !== "TypeError" || !/failed to fetch|networkerror|load failed/i.test(cause.message)) throw cause;
+        const error = new Error("The browser lost its connection during inference. Retry this destination when ready.", { cause });
+        error.code = "provider_request_cancelled";
+        throw error;
+      }
       const text = await response.text();
       let data = null;
       try {

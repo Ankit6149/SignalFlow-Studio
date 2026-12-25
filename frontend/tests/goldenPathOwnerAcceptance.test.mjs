@@ -582,3 +582,56 @@ test("browser reload recovers exact approval when the second storage write excee
     expectedReviewId: draft.platformVariantReviewId,
   }), { code: "stale_review_context" });
 });
+
+test("a reopened browser supersedes an interrupted exact destination without letting the late response replace it", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fallback = createInferenceFetch(calls);
+  const firstStarted = Promise.withResolvers();
+  const oldRequest = Promise.withResolvers();
+  let firstX = true;
+  const fetchImpl = async (url, request) => {
+    const { task, input } = JSON.parse(request.body);
+    if (firstX && task.taskType === "platform_variant" && input.variant.destination === "x") {
+      firstX = false;
+      firstStarted.resolve();
+      await oldRequest.promise;
+    }
+    return fallback(url, request);
+  };
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl, clock: { now: () => NOW } };
+  const firstPage = createBrowserGoldenPathAutopilotApplication(options);
+  const opening = firstPage.prepareSignal(signal.signalId);
+  await Promise.race([firstStarted.promise, opening]);
+  try {
+    const reopenedToday = createBrowserTodayDecisionApplication(options);
+    const reopenedGeneration = createBrowserPlatformGenerationApplication(options);
+    const reopenedReview = createBrowserPlatformReviewApplication(options);
+    const pending = (await reopenedToday.listInbox()).workState.find((item) => item.destination === "x");
+    assert.equal(pending.stage, "generating");
+    const retry = () => reopenedGeneration.generateVariant(pending.platformVariantId, {
+      expectedGenerationUpdatedAt: pending.updatedAt,
+    });
+    const revision = await retry();
+    await assert.rejects(retry, { code: "stale_generation_context" });
+    const review = await reopenedReview.reviewRevision(pending.platformVariantId, revision.platformVariantRevisionId, {
+      expectedCurrentRevisionId: revision.platformVariantRevisionId,
+    });
+    assert.equal((await reopenedToday.listInbox()).comingUp.length, 0);
+    await reopenedReview.approveRevision(pending.platformVariantId, revision.platformVariantRevisionId, {
+      expectedCurrentRevisionId: revision.platformVariantRevisionId,
+      expectedReviewId: review.platformVariantReviewId,
+    });
+  } finally {
+    oldRequest.resolve();
+  }
+  await opening;
+  const plan = createBrowserContentPlanningRepository(options);
+  const x = (await plan.list()).filter((record) => record.kind === "PlatformVariantRevision" && record.destination === "x");
+  assert.equal(x.length, 1);
+  assert.equal((await createBrowserPlatformReviewApplication(options).getReviewBundle(x[0].platformVariantId)).approvalValid, true);
+  const copy = (await createBrowserTodayDecisionApplication(options).listInbox()).comingUp.flatMap((item) => item.destinations);
+  assert.equal(copy.length, 1);
+  assert.equal(copy[0].platformVariantRevisionId, x[0].platformVariantRevisionId);
+});

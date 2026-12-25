@@ -120,7 +120,19 @@ export function createBrowserContentPlanningRepository({ getStorage, key = "sign
     write(items);
     return true;
   }
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus });
+  async function replaceVariantIfUnchanged(expected, next, revision = null) {
+    const items = readRaw().map(normalize);
+    const index = items.findIndex((item) => recordId(item) === expected.platformVariantId);
+    const current = items[index];
+    if (current?.kind !== "PlatformVariant" || current.workspaceId !== expected.workspaceId
+      || current.status !== expected.status || current.updatedAt !== expected.updatedAt
+      || current.currentRevisionId !== expected.currentRevisionId) return false;
+    items[index] = next;
+    if (revision) items.push(revision);
+    write(items);
+    return true;
+  }
+  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus, replaceVariantIfUnchanged });
 }
 
 export function createStoreBackedContentPlanningRepository({ store, prefix = "content-plan/" } = {}) {

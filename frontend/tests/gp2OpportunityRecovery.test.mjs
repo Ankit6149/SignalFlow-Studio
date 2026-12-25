@@ -37,9 +37,9 @@ test("recovery application requeues only the bounded allowlist in the owner work
   const app = createGp2OpportunityRecoveryApplication({
     workspaceId: WORKSPACE,
     opportunityJobRepository: {
-      async requeueDead(input) {
+      async requeueRecoverable(input) {
         calls.push(input);
-        return [row(), row({ job_id: "signal-opportunity:signal-2", signal_id: "signal-2" })];
+        return [{ jobId: "signal-opportunity:signal-1" }, { jobId: "signal-opportunity:signal-2" }];
       },
     },
     clock: { now: () => NOW },
@@ -47,7 +47,7 @@ test("recovery application requeues only the bounded allowlist in the owner work
 
   const result = await app.requeueBlocked({ limit: 99 });
 
-  assert.deepEqual(result, { recoveredCount: 2, processingBudget: 2 });
+  assert.deepEqual(result, { workspaceId: WORKSPACE, jobIds: ["signal-opportunity:signal-1", "signal-opportunity:signal-2"] });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].workspaceId, WORKSPACE);
   assert.equal(calls[0].now, NOW);
@@ -60,7 +60,7 @@ test("recovery application requeues only the bounded allowlist in the owner work
   ]);
 });
 
-test("Postgres recovery is workspace-scoped, dead-only, error-allowlisted, locked and resets the retry budget", async () => {
+test("Postgres recovery keeps due or expired interrupted work in scope and resets attempts only for dead jobs", async () => {
   const calls = [];
   const database = {
     async query(statement, params) {
@@ -69,7 +69,7 @@ test("Postgres recovery is workspace-scoped, dead-only, error-allowlisted, locke
     },
   };
   const repository = createPostgresSignalOpportunityJobRepository({ database });
-  const recovered = await repository.requeueDead({
+  const recovered = await repository.requeueRecoverable({
     workspaceId: WORKSPACE,
     errorCodes: ["vercel_gateway_http_403"],
     now: NOW,
@@ -82,9 +82,37 @@ test("Postgres recovery is workspace-scoped, dead-only, error-allowlisted, locke
   assert.match(calls[0].statement, /status = 'dead'/);
   assert.match(calls[0].statement, /last_error_code = ANY\(\$3::text\[\]\)/);
   assert.match(calls[0].statement, /FOR UPDATE SKIP LOCKED/);
-  assert.match(calls[0].statement, /attempt_count = 0/);
+  assert.match(calls[0].statement, /status = 'pending' AND available_at <= \$5::timestamptz/);
+  assert.match(calls[0].statement, /status = 'processing' AND lease_until <= \$5::timestamptz/);
+  assert.match(calls[0].statement, /attempt_count = CASE WHEN jobs\.status = 'dead' THEN 0 ELSE jobs\.attempt_count END/);
+  assert.doesNotMatch(calls[0].statement, /last_error_code = NULL/);
   assert.match(calls[0].statement, /status = 'pending'/);
   assert.deepEqual(calls[0].params.slice(0, 4), [WORKSPACE, "opportunity_evaluation", ["vercel_gateway_http_403"], 3]);
+});
+
+test("targeted opportunity claims require the exact job and workspace, and terminal writes require its lease", async () => {
+  const calls = [];
+  const repository = createPostgresSignalOpportunityJobRepository({
+    database: {
+      async query(sql, args) {
+        calls.push({ sql, args });
+        return { rows: [] };
+      },
+    },
+  });
+  const jobId = "signal-opportunity:signal-1";
+  const leaseUntil = "2026-09-16T17:06:30.000Z";
+  assert.equal(await repository.claimNext({ jobId, workspaceId: WORKSPACE, now: NOW }), null);
+  await assert.rejects(repository.claimNext({ jobId, now: NOW }), /workspaceId is required/);
+  await assert.rejects(repository.complete(jobId, { opportunityId: "opportunity-1", now: NOW, leaseUntil }));
+  await assert.rejects(repository.fail(jobId, { now: NOW, leaseUntil }));
+  assert.match(calls[0].sql, /job_id = \$3 AND workspace_id = \$4/);
+  assert.match(calls[0].sql, /FOR UPDATE SKIP LOCKED/);
+  assert.deepEqual(calls[0].args, [NOW, 90, jobId, WORKSPACE]);
+  assert.match(calls[1].sql, /lease_until = \$4::timestamptz/);
+  assert.equal(calls[1].args.at(-1), leaseUntil);
+  assert.match(calls[2].sql, /lease_until = \$6::timestamptz/);
+  assert.equal(calls[2].args.at(-1), leaseUntil);
 });
 
 test("recovery route is owner-only, uses shared operational hosted inference selection and restarts durable processing after response", () => {
@@ -100,7 +128,7 @@ test("recovery route is owner-only, uses shared operational hosted inference sel
   assert.match(route, /requeueBlocked\(\{ limit: MAX_RECOVERY_JOBS \}\)/);
   assert.match(route, /after\(async \(\) =>/);
   assert.match(route, /createProductionSignalOpportunityWorker\(\{ origin \}\)/);
-  assert.match(route, /await worker\.processNext\(\)/);
+  assert.match(route, /await worker\.processNext\(\{ workspaceId, jobId \}\)/);
   assert.doesNotMatch(route, /probeVercelGatewayAccess/);
   assert.doesNotMatch(route, /if \(!gatewayAccess\.available\)/);
   assert.doesNotMatch(route, /credential["']\s*:/);

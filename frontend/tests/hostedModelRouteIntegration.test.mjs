@@ -92,7 +92,7 @@ test("readiness, recovery and opportunity inference share the same operational r
     scheduled,
     async requeue(options) {
       requeued.push(options);
-      return { recoveredCount: 1, processingBudget: 1 };
+      return { workspaceId: "owner-fixture", jobIds: ["fixture-recovered"] };
     },
     async processNext() {
       workerSteps += 1;
@@ -197,6 +197,42 @@ test("readiness, recovery and opportunity inference share the same operational r
     assert.equal(recovered.status, 202);
     assert.deepEqual(calls, []);
     assert.deepEqual(requeued, [{ limit: 3 }]);
+  });
+
+  await t.test("recovery resumes an interrupted callback without spending its budget on older work", async () => {
+    scenario({ OPENAI_API_KEY: "fixture-direct" });
+    const fixture = globalThis[runtimeKey];
+    const original = { requeue: fixture.requeue, processNext: fixture.processNext };
+    const jobs = [
+      ...Array.from({ length: 4 }, (_, index) => ({ jobId: `older-${index}`, workspaceId: "another-workspace", status: "pending" })),
+      { jobId: "blocked-a", workspaceId: "owner-fixture", status: "dead", recoverable: true },
+      { jobId: "blocked-b", workspaceId: "owner-fixture", status: "dead", recoverable: true },
+    ];
+    const claimed = [];
+    fixture.requeue = async () => {
+      const recovered = jobs.filter((job) => job.recoverable && ["dead", "pending"].includes(job.status));
+      for (const job of recovered) job.status = "pending";
+      return { workspaceId: "owner-fixture", jobIds: recovered.map((job) => job.jobId) };
+    };
+    fixture.processNext = async (target) => {
+      const claimedJob = jobs.find((job) => job.status === "pending"
+        && (!target || (job.jobId === target.jobId && job.workspaceId === target.workspaceId)));
+      if (!claimedJob) return { status: "idle" };
+      claimedJob.status = "completed";
+      claimed.push(claimedJob.jobId);
+      return { status: "completed" };
+    };
+    try {
+      assert.equal((await recover()).status, 202);
+      assert.equal(scheduled.length, 1);
+      scheduled.shift(); // The host stopped before the first after-response callback ran.
+      assert.equal((await recover()).status, 202);
+      await scheduled.shift()();
+      assert.deepEqual(claimed, ["blocked-a", "blocked-b"]);
+      assert.equal(jobs.filter((job) => job.status === "pending" && !job.recoverable).length, 4);
+    } finally {
+      Object.assign(fixture, original);
+    }
   });
 
   await t.test("another eligible model cannot satisfy readiness or recovery for the configured model", async () => {

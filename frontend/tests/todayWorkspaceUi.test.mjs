@@ -105,7 +105,8 @@ test("Today retries generation and runs checks against the resulting exact revis
   assert.match(component, /reviewApplication\.reviewRevision\(item\.platformVariantId, revisionId, \{\s*expectedCurrentRevisionId: revisionId/);
   assert.match(component, /Retry checks/);
   assert.match(component, /hostedPreparationClient\.prepareContentPiece\(item\.contentPieceId\)/);
-  assert.match(component, /generationApplication\.generateVariant\(item\.platformVariantId, \{\s*expectedFailureUpdatedAt: item\.updatedAt/);
+  assert.match(component, /generationApplication\.generateVariant\(item\.platformVariantId, item\.stage === "generating" \? \{\s*expectedGenerationUpdatedAt: item\.updatedAt,\s*\} : \{\s*expectedFailureUpdatedAt: item\.updatedAt/);
+  assert.match(component, /item\.origin === "local" && item\.stage === "generating"/);
   assert.match(component, /item\.stage === "generation_failed" && item\.retryable/);
   assert.match(component, /Retry destination/);
   assert.match(component, /item\.correlationId/);

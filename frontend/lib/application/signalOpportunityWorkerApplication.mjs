@@ -40,8 +40,8 @@ export function createSignalOpportunityWorkerApplication({
   }
   const systemClock = assertPort("clock", clock);
 
-  async function processNext() {
-    const job = await jobs.claimNext({ now: systemClock.now() });
+  async function processNext(target = {}) {
+    const job = await jobs.claimNext({ ...target, now: systemClock.now() });
     if (!job) return Object.freeze({ status: "idle" });
 
     try {
@@ -55,6 +55,7 @@ export function createSignalOpportunityWorkerApplication({
       const result = await continuation.continueToOpportunity(job.signalId);
       const completed = await jobs.complete(job.jobId, {
         opportunityId: result.opportunity.opportunityId,
+        leaseUntil: job.leaseUntil,
         now: systemClock.now(),
       });
       return Object.freeze({
@@ -68,6 +69,7 @@ export function createSignalOpportunityWorkerApplication({
       const errorCode = safeErrorCode(error);
       const failed = await jobs.fail(job.jobId, {
         errorCode,
+        leaseUntil: job.leaseUntil,
         now: systemClock.now(),
         ...retryPolicyForError(errorCode),
       });

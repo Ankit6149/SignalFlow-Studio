@@ -4,7 +4,7 @@ import { createBrowserContentReviewRepository } from "../infrastructure/contentR
 import { createBrowserContentOpportunityRepository } from "../infrastructure/contentOpportunityAdapters.mjs";
 import { createBrowserContentSignalRepository } from "../infrastructure/contentSignalAdapters.mjs";
 
-export function indexSignalReviewOpportunities(newestFirst, inbox) {
+export function indexSignalDraftActions(newestFirst, inbox) {
   const sourcesByOpportunity = new Map();
   function addSource(opportunityId, signalId) {
     if (!opportunityId) return;
@@ -19,14 +19,23 @@ export function indexSignalReviewOpportunities(newestFirst, inbox) {
     for (const destination of item.destinations) addSource(item.opportunityId, destination.sourceSignalId);
   }
 
+  const unfinished = new Set((inbox?.workState || []).filter((item) => (
+    item.stage === "generating"
+    || (item.stage === "generation_failed" && item.retryable)
+    || (item.stage === "checks_pending" && item.platformVariantRevisionId)
+  )).map((item) => item.opportunityId));
   const bySignal = new Map();
   for (const opportunity of newestFirst) {
-    const sources = sourcesByOpportunity.get(opportunity.opportunityId);
+    const { opportunityId, signalIds } = opportunity;
+    const sources = sourcesByOpportunity.get(opportunityId);
     // Today opens the whole opportunity. Only link it when every current draft binds to this thought.
-    if (sources?.size !== 1) continue;
-    const [sourceSignalId] = sources;
-    if (sourceSignalId && opportunity.signalIds.includes(sourceSignalId) && !bySignal.has(sourceSignalId)) {
-      bySignal.set(sourceSignalId, opportunity.opportunityId);
+    if (sources?.size === 1) {
+      const [signalId] = sources;
+      if (signalId && signalIds.includes(signalId) && !bySignal.has(signalId)) {
+        bySignal.set(signalId, { opportunityId, kind: "review" });
+      }
+    } else if (!sources && signalIds.length === 1 && unfinished.has(opportunityId) && !bySignal.has(signalIds[0])) {
+      bySignal.set(signalIds[0], { opportunityId, kind: "resume" });
     }
   }
   return bySignal;
@@ -46,6 +55,5 @@ export function createBrowserTodayDecisionApplication({
     contentOpportunityRepository: createBrowserContentOpportunityRepository({ getStorage, key: opportunityKey }),
     contentSignalRepository: createBrowserContentSignalRepository({ getStorage, key: signalKey }),
     workspaceId,
-    recoverLocalDecisionStatus: true,
   });
 }

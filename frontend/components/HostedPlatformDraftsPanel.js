@@ -56,11 +56,13 @@ function destinationReviewStatus(entry, requiredScreenshot) {
   if (variant.status === "omitted") return "Omitted";
   if (!revision) return variant.status === "failed" ? "Generation failed" : "Draft pending";
   if (requiredScreenshot?.required === true && !revision.mediaBindings?.length) return "Media pending";
-  if (entry?.review?.approvalValid) return "Approved";
-  if (entry?.review?.decision?.decision === "rejected" && entry.review.decision.platformVariantRevisionId === revision.platformVariantRevisionId) return "Rejected";
-  const verdict = entry?.review?.review?.overallVerdict;
+  const bundle = entry.review;
+  if (bundle?.revision?.platformVariantRevisionId !== revision.platformVariantRevisionId) return "Draft ready";
+  if (bundle.approvalValid) return "Approved";
+  if (bundle.decision?.decision === "rejected" && bundle.decision.platformVariantRevisionId === revision.platformVariantRevisionId) return "Rejected";
+  const verdict = bundle.review?.overallVerdict;
   if (verdict === "block") return "Blocked";
-  if (entry?.review?.review) return "Needs judgment";
+  if (bundle.review) return "Needs judgment";
   return "Draft ready";
 }
 
@@ -287,7 +289,7 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
               >
                 <div className={styles.draftMeta}>
                   <strong>{destinationLabel(variant.destination)}</strong>
-                  <span>{titleCase(variant.status)}</span>
+                  <span>{destinationReviewStatus(entry, requiredScreenshot)}</span>
                   {currentRevision && <small>revision {currentRevision.revisionNumber} · strategy r{currentRevision.strategyRevision}</small>}
                 </div>
 

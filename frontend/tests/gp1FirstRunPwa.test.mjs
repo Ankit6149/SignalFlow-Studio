@@ -61,7 +61,8 @@ test("GP1 intelligence routes preserve the distinction between locked and unconf
 test("copy and the selectable fallback are offered only for approved text", () => {
   const application = read("lib/application/todayDecisionApplication.mjs");
   const comingUp = application.slice(application.indexOf("export function projectOwnerComingUp"));
-  assert.match(comingUp, /currentDecisionState\(decisions, review\)\.approvalValid/);
+  assert.match(comingUp, /const \{ latest, approvalValid \} = currentDecisionState\([^\n]+, review\)/);
+  assert.match(comingUp, /if \(!approvalValid \|\| !canReflectCurrentVariantDecision\(variant, latest\)\) continue/);
   assert.match(comingUp, /content: revision\.content/);
   const today = read("components/TodayWorkspace.js");
   assert.match(today, /Copy \{destinationLabel\(destination\.destination\)\} text/);

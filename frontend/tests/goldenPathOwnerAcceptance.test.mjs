@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createBrowserContentSignalApplication } from "../lib/application/browserContentSignalApplication.mjs";
+import { createBrowserContentOpportunityApplication } from "../lib/application/browserContentOpportunityApplication.mjs";
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication } from "../lib/application/browserTodayDecisionApplication.mjs";
@@ -634,4 +635,108 @@ test("a reopened browser supersedes an interrupted exact destination without let
   const copy = (await createBrowserTodayDecisionApplication(options).listInbox()).comingUp.flatMap((item) => item.destinations);
   assert.equal(copy.length, 1);
   assert.equal(copy[0].platformVariantRevisionId, x[0].platformVariantRevisionId);
+});
+
+test("overlapping browser approvals preserve both exact destinations and their prepared history", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fetchImpl = createInferenceFetch(calls);
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, fetchImpl, workspaceId: WORKSPACE_ID };
+  assert.equal((await createBrowserGoldenPathAutopilotApplication(options).prepareSignal(signal.signalId)).status, "ready_for_judgment");
+  const displayed = await createBrowserTodayDecisionApplication(options).listDecisions();
+  assert.equal(displayed.length, 2);
+  const preparedCallCount = calls.length;
+  const results = await Promise.allSettled(displayed.map((item) =>
+    createBrowserPlatformReviewApplication(options).approveRevision(item.platformVariantId, item.platformVariantRevisionId, {
+      expectedCurrentRevisionId: item.platformVariantRevisionId,
+      expectedReviewId: item.platformVariantReviewId,
+    })));
+  const reopen = await createBrowserTodayDecisionApplication(options).listInbox();
+  const approvals = (await createBrowserContentReviewRepository(options).list()).filter((record) => record.kind === "PlatformVariantApproval");
+  const history = await narrativeApplication(getStorage).listMemory();
+  assert.deepEqual({
+    saved: results.map((result) => result.status === "fulfilled" ? result.status : result.reason?.code),
+    approvals: approvals.length,
+    history: history.length,
+    pending: reopen.decisions.length,
+  }, { saved: ["fulfilled", "fulfilled"], approvals: 2, history: 2, pending: 0 });
+  const copy = reopen.comingUp.flatMap((item) => item.destinations);
+  for (const item of displayed) {
+    const approval = approvals.find((record) => record.destination === item.destination);
+    assert.equal(approval.platformVariantReviewId, item.platformVariantReviewId);
+    assert.equal(approval.platformVariantRevisionId, item.platformVariantRevisionId);
+    assert.ok(history.some((record) => record.platformVariantApprovalId === approval.platformVariantApprovalId));
+    assert.ok(copy.some((row) => row.platformVariantRevisionId === item.platformVariantRevisionId && row.content === item.content));
+  }
+  assert.equal(calls.length, preparedCallCount);
+});
+
+test("overlapping Capture, Opportunity and Plan writes retain both stored records", async () => {
+  const storage = createStorage();
+  const getStorage = () => storage;
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl: createInferenceFetch([]) };
+  const destinations = ["linkedin", "x"];
+  const signals = await Promise.all(destinations.map((destination) =>
+    createBrowserContentSignalApplication(options).createManualSignal({
+      headline: `Synthetic ${destination} thought`,
+      summary: `Synthetic ${destination} context for testing concurrent storage.`,
+    })));
+  const reopened = await createBrowserContentSignalApplication(options).listSignals();
+  assert.deepEqual(new Set(reopened.map((signal) => signal.signalId)), new Set(signals.map((signal) => signal.signalId)));
+  const opportunities = await Promise.all(signals.map((signal) =>
+    createBrowserContentOpportunityApplication(options).evaluateSignal(signal.signalId)));
+  assert.deepEqual(new Set((await createBrowserContentOpportunityRepository(options).list()).map((item) => item.opportunityId)),
+    new Set(opportunities.map((item) => item.opportunityId)));
+  const variants = await Promise.all(destinations.map((destination) =>
+    createBrowserContentPlanningRepository(options).upsert({
+      kind: "PlatformVariant",
+      platformVariantId: `fixture-${destination}`,
+      workspaceId: WORKSPACE_ID,
+      contentPieceId: "fixture-piece",
+      narrativeStrategyId: "fixture-strategy",
+      destination,
+      createdAt: NOW,
+    })));
+  assert.deepEqual(new Set((await createBrowserContentPlanningRepository(options).list()).map((item) => item.platformVariantId)),
+    new Set(variants.map((item) => item.platformVariantId)));
+});
+
+test("reclassifying a thought during evidence review stops the subsequent authenticity request", async () => {
+  const storage = createStorage();
+  const calls = [];
+  const fallback = createInferenceFetch(calls);
+  const evidenceStarted = Promise.withResolvers();
+  const releaseEvidence = Promise.withResolvers();
+  let holdEvidence = false;
+  const fetchImpl = async (url, request) => {
+    const { task } = JSON.parse(request.body);
+    const response = await fallback(url, request);
+    if (holdEvidence && task.taskType === "evidence_critique") {
+      evidenceStarted.resolve();
+      await releaseEvidence.promise;
+    }
+    return response;
+  };
+  const { getStorage, signal } = await seedOwnerContext({ storage, fetchImpl });
+  const options = { getStorage, workspaceId: WORKSPACE_ID, fetchImpl, clock: { now: () => NOW } };
+  assert.equal((await createBrowserGoldenPathAutopilotApplication(options).prepareSignal(signal.signalId)).status, "ready_for_judgment");
+  const shown = (await createBrowserTodayDecisionApplication(options).listDecisions()).find((item) => item.destination === "linkedin");
+  const checkpoint = calls.length;
+  holdEvidence = true;
+  const reviewApp = createBrowserPlatformReviewApplication(options);
+  const pending = reviewApp.reviewRevision(shown.platformVariantId, shown.platformVariantRevisionId, {
+    expectedCurrentRevisionId: shown.platformVariantRevisionId,
+    refresh: true,
+  });
+  await Promise.race([evidenceStarted.promise, pending]);
+  try {
+    await createBrowserContentSignalApplication(options).updateSignalMetadata(signal.signalId, { privacyClassification: "restricted" });
+  } finally {
+    releaseEvidence.resolve();
+  }
+  await assert.rejects(pending, { code: "stale_review_source" });
+  assert.deepEqual(calls.slice(checkpoint).map((call) => call.taskType), ["evidence_critique"]);
+  const reopened = await createBrowserPlatformReviewApplication(options).getReviewBundle(shown.platformVariantId);
+  assert.equal(reopened.review.platformVariantReviewId, shown.platformVariantReviewId);
 });

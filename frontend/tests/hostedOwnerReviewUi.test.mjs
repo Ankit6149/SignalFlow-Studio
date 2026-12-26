@@ -113,7 +113,7 @@ test("hosted review API verifies every visible media binding and guards stale ed
   assert.match(route, /target\.assetId !== confirmation\.assetId/);
   assert.match(route, /target\.assetVersionId !== confirmation\.assetVersionId/);
   assert.match(route, /visible\.length !== expected\.length/);
-  assert.match(route, /assertExpectedCurrent\(apps, platformVariantId, body\.expectedCurrentRevisionId\)/);
+  assert.match(route, /regenerateVariant\(platformVariantId, \{ expectedCurrentRevisionId \}\)/);
   assert.match(route, /action === "edit_revision"/);
   assert.match(route, /editCurrentVariant/);
   assert.match(route, /action === "regenerate_variant"/);
@@ -154,7 +154,7 @@ test("hosted approval sends the visible review ID and carries a stale review con
   }), { code: "stale_review_context", status: 409 });
 });
 
-test("hosted approval rejects a historical target even with a current revision token", async () => {
+test("hosted edit and approval pass the exact visible context to the application", async () => {
   const routeUrl = new URL("../app/api/platform-review/route.js", import.meta.url);
   const modules = new Map([
     ["../_auth", "export function requireOwnerAccess() { return null; }"],
@@ -163,8 +163,45 @@ test("hosted approval rejects a historical target even with a current revision t
         return {
           workspaceId: 'fixture',
           contentPlanningRepository: { async get() { return null; } },
+          generationApplication: {
+            async regenerateVariant(variantId, { expectedCurrentRevisionId }) {
+              if (expectedCurrentRevisionId !== 'competing-revision') {
+                throw Object.assign(new Error('Draft changed while generation was requested.'), { code: 'stale_generation_context' });
+              }
+              return { platformVariantId: variantId, platformVariantRevisionId: 'regenerated-revision' };
+            },
+            async getGenerationBundle(contentPieceId) {
+              return {
+                contentPiece: { contentPieceId },
+                variants: [{
+                  variant: { platformVariantId: 'fixture-variant' },
+                  currentRevision: { platformVariantRevisionId: contentPieceId === 'piece-raced' ? 'old-revision' : 'current-revision' },
+                }],
+              };
+            },
+          },
+          preparationReviewApplication: {
+            async reviewExactRevision() { return { status: 'reviewed' }; },
+          },
           reviewApplication: {
-            async getReviewBundleForRevision() {
+            async getReviewBundle() {
+              return { revision: { platformVariantRevisionId: 'current-revision' }, isCurrent: true, approvalValid: true };
+            },
+            async editCurrentVariant(variantId, { expectedCurrentRevisionId }) {
+              if (expectedCurrentRevisionId && expectedCurrentRevisionId !== 'competing-revision') {
+                throw Object.assign(new Error('A newer revision exists.'), { code: 'stale_revision_context' });
+              }
+              return { platformVariantId: variantId, parentRevisionId: 'competing-revision' };
+            },
+            async getReviewBundleForRevision(variantId, revisionId) {
+              if (revisionId === 'old-revision' || revisionId === 'current-revision') {
+                return {
+                  variant: { platformVariantId: variantId, currentRevisionId: 'current-revision' },
+                  revision: { platformVariantRevisionId: revisionId, narrativeStrategyId: 'fixture-strategy', mediaBindings: [] },
+                  isCurrent: revisionId === 'current-revision',
+                  approvalValid: revisionId === 'current-revision',
+                };
+              }
               return { revision: { narrativeStrategyId: 'fixture-strategy', mediaBindings: [] } };
             },
             async approveRevision(variantId, revisionId, { expectedReviewId }) {
@@ -186,9 +223,9 @@ test("hosted approval rejects a historical target even with a current revision t
       return nextResolve(specifier, context);
     },
   });
-  let POST;
+  let GET, POST;
   try {
-    ({ POST } = await import(routeUrl));
+    ({ GET, POST } = await import(routeUrl));
   } finally {
     hooks.deregister();
   }
@@ -216,6 +253,30 @@ test("hosted approval rejects a historical target even with a current revision t
   const exact = await request();
   assert.equal(exact.status, 200);
   assert.equal((await exact.json()).approval.platformVariantReviewId, "visible-review");
+
+  const staleEdit = await request({ action: "edit_revision", content: "Edit the original visible text." });
+  assert.equal(staleEdit.status, 409);
+  assert.equal((await staleEdit.json()).code, "stale_revision_context");
+
+  const currentEdit = await request({ action: "edit_revision", expectedCurrentRevisionId: "competing-revision", content: "Edit the current visible text." });
+  assert.equal(currentEdit.status, 200);
+  assert.equal((await currentEdit.json()).revision.parentRevisionId, "competing-revision");
+
+  const staleRegeneration = await request({ action: "regenerate_variant" });
+  assert.equal(staleRegeneration.status, 409);
+  assert.equal((await staleRegeneration.json()).code, "stale_generation_context");
+  const currentRegeneration = await request({ action: "regenerate_variant", expectedCurrentRevisionId: "competing-revision" });
+  assert.equal(currentRegeneration.status, 200);
+  assert.equal((await currentRegeneration.json()).revision.platformVariantRevisionId, "regenerated-revision");
+
+  const racedBundle = await GET(new Request("http://localhost/api/platform-review?contentPieceId=piece-raced"));
+  assert.equal(racedBundle.status, 409);
+  assert.equal((await racedBundle.json()).code, "stale_revision_context");
+  const currentBundle = await GET(new Request("http://localhost/api/platform-review?contentPieceId=piece-current"));
+  assert.equal(currentBundle.status, 200);
+  const [entry] = (await currentBundle.json()).bundle.variants;
+  assert.equal(entry.review.revision.platformVariantRevisionId, entry.currentRevision.platformVariantRevisionId);
+  assert.equal(entry.review.approvalValid, true);
 });
 
 test("hosted review GET reconstructs canonical review state while generation keeps its persisted success bundle", () => {

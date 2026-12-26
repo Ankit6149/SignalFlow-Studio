@@ -380,6 +380,51 @@ test("Today Coming up projects only exact approved destination variants and neve
   }).length, 0);
 });
 
+test("hosted Today recovers a recorded approval from a lagging status only while the exact judgment is valid", () => {
+  const fixture = buildFixture();
+  const approval = createPlatformVariantApproval({
+    platformVariantApprovalId: "approval-status-lag",
+    workspaceId: WORKSPACE,
+    platformVariantId: fixture.variant.platformVariantId,
+    platformVariantRevisionId: fixture.revision.platformVariantRevisionId,
+    platformVariantReviewId: fixture.review.platformVariantReviewId,
+    destination: "linkedin",
+    decision: "approved",
+    decidedBy: "owner",
+    decidedAt: T3,
+  });
+  const input = { ...records(fixture), workspaceId: WORKSPACE };
+  const project = (variant, reviewRecords = [fixture.review, approval]) => projectOwnerComingUp({
+    ...input, planningRecords: [fixture.strategy, fixture.piece, variant, fixture.revision], reviewRecords,
+  });
+  const [recovered] = project(fixture.variant);
+  assert.equal(recovered.destinations[0].platformVariantRevisionId, fixture.revision.platformVariantRevisionId);
+  assert.equal(recovered.updatedAt, approval.decidedAt);
+  assert.deepEqual(project(fixture.variant, [fixture.review]), []);
+  for (const status of ["failed", "generating", "omitted", "planned"]) {
+    const unavailable = normalizePlatformVariant({
+      ...fixture.variant, status, omittedReason: status === "omitted" ? "Fixture exclusion" : null,
+    });
+    assert.deepEqual(project(unavailable), []);
+  }
+
+  const rejectedVariant = normalizePlatformVariant({
+    ...fixture.variant, status: "rejected", updatedAt: approval.decidedAt,
+  });
+  assert.deepEqual(project(rejectedVariant), []);
+  const laterApproval = createPlatformVariantApproval({ ...approval, decidedAt: "2026-08-17T15:20:00.001Z" });
+  assert.equal(project(rejectedVariant, [fixture.review, laterApproval]).length, 1);
+  const rejection = createPlatformVariantApproval({ ...approval, decision: "rejected", platformVariantApprovalId: "latest-rejection" });
+  assert.deepEqual(project(fixture.variant, [fixture.review, approval, rejection]), []);
+  const wrongDestination = createPlatformVariantApproval({ ...approval, destination: "x" });
+  assert.deepEqual(project(fixture.variant, [fixture.review, wrongDestination]), []);
+  const newReview = createPlatformVariantReview({
+    ...fixture.review, platformVariantReviewId: "newer-checks", createdAt: T3,
+  });
+  assert.deepEqual(project(fixture.variant, [fixture.review, approval, newReview]), []);
+  assert.equal(projectOwnerDecisions({ ...input, reviewRecords: [fixture.review, approval, newReview] }).length, 1);
+});
+
 test("Today work state elevates a failed destination generation without inventing an error detail", () => {
   const fixture = buildFixture();
   const failed = normalizePlatformVariant({

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
+import { indexSignalDraftActions } from "../lib/application/browserTodayDecisionApplication.mjs";
 
 const component = await readFile(new URL("../components/SignalsWorkspace.js", import.meta.url), "utf8");
 
@@ -45,10 +45,10 @@ test("saved thoughts reopen reviewable and approved drafts from the local inbox 
   assert.match(load, /todayApplication\.listInbox\(\)\.catch\(\(\) => null\)/);
   assert.match(load, /setReviewInbox\(inbox\)/);
   assert.doesNotMatch(load, /prepareSignal|checkOwnerSession|evaluateSignal/);
-  assert.match(component, /indexSignalReviewOpportunities\(newestFirst, reviewInbox\)/);
-  assert.match(component, /reviewOpportunityBySignalId\.get\(signal\.signalId\)/);
-  assert.match(component, /isActive && reviewOpportunityId\s*\? \{ href: reviewHref\(reviewOpportunityId\)/);
-  assert.match(component, /feedback\?\.href \? feedback : savedReview/);
+  assert.match(component, /indexSignalDraftActions\(newestFirst, reviewInbox\)/);
+  assert.match(component, /draftActionBySignalId\.get\(signal\.signalId\)/);
+  assert.match(component, /isActive && draftAction\s*\? \{ href: reviewHref\(draftAction\.opportunityId\)/);
+  assert.match(component, /feedback\?\.href \? feedback : savedDraftAction/);
   assert.match(component, /href=\{nextAction\.href\}>\{nextAction\.label\}<\/Link>/);
 });
 
@@ -66,16 +66,16 @@ test("review and copy recovery bind the exact reviewed source even when another 
     comingUp: [{ opportunityId: "grouped", destinations: [{ sourceSignalId: "first" }] }],
   };
   assert.deepEqual(
-    indexSignalReviewOpportunities(opportunities, inbox),
-    new Map([["first", "grouped"], ["second", "second-own"]]),
+    indexSignalDraftActions(opportunities, inbox),
+    new Map([["first", { opportunityId: "grouped", kind: "review" }], ["second", { opportunityId: "second-own", kind: "review" }]]),
   );
   assert.deepEqual(
-    indexSignalReviewOpportunities(opportunities, { comingUp: inbox.comingUp }),
-    new Map([["first", "grouped"]]),
+    indexSignalDraftActions(opportunities, { comingUp: inbox.comingUp }),
+    new Map([["first", { opportunityId: "grouped", kind: "review" }]]),
   );
   for (const source of ["second", "unrelated", null]) {
     const conflictedInbox = { ...inbox, decisions: [...inbox.decisions, inboxDecision("grouped", source)] };
-    assert.deepEqual(indexSignalReviewOpportunities(opportunities, conflictedInbox), new Map([["second", "second-own"]]));
+    assert.deepEqual(indexSignalDraftActions(opportunities, conflictedInbox), new Map([["second", { opportunityId: "second-own", kind: "review" }]]));
   }
 });
 
@@ -87,12 +87,40 @@ test("recovery chooses the newest reviewable opportunity and skips thoughts with
     { opportunityId: "unprepared", signalIds: ["second"] },
   ];
   assert.deepEqual(
-    indexSignalReviewOpportunities(opportunities, {
+    indexSignalDraftActions(opportunities, {
       decisions: [inboxDecision("recent-review", "first"), inboxDecision("old-review", "first"), inboxDecision("unprepared", "unrelated")],
     }),
-    new Map([["first", "recent-review"]]),
+    new Map([["first", { opportunityId: "recent-review", kind: "review" }]]),
   );
-  assert.deepEqual(indexSignalReviewOpportunities(opportunities, null), new Map());
+  assert.deepEqual(indexSignalDraftActions(opportunities, null), new Map());
+});
+
+test("Capture resumes actionable interrupted work only from an unambiguous thought", () => {
+  const opportunities = [
+    { opportunityId: "interrupted", signalIds: ["first"] },
+    { opportunityId: "shared", signalIds: ["third", "fourth"] },
+    { opportunityId: "failed", signalIds: ["second"] },
+    { opportunityId: "checks", signalIds: ["fifth"] },
+    { opportunityId: "missing-revision", signalIds: ["sixth"] },
+    { opportunityId: "conflicting-review", signalIds: ["seventh"] },
+  ];
+  const inbox = {
+    decisions: [inboxDecision("conflicting-review", "another-thought")],
+    workState: [
+      { opportunityId: "interrupted", stage: "generating" },
+      { opportunityId: "shared", stage: "generating" },
+      { opportunityId: "failed", stage: "generation_failed", retryable: false },
+      { opportunityId: "checks", stage: "checks_pending", platformVariantRevisionId: "exact-revision" },
+      { opportunityId: "missing-revision", stage: "checks_pending" },
+      { opportunityId: "conflicting-review", stage: "generating" },
+    ],
+  };
+  assert.deepEqual(indexSignalDraftActions(opportunities, inbox), new Map([
+    ["first", { opportunityId: "interrupted", kind: "resume" }],
+    ["fifth", { opportunityId: "checks", kind: "resume" }],
+  ]));
+  assert.match(component, /draftAction\.kind === "resume" \? "Resume drafts" : "Review drafts"/);
+  assert.match(component, /draftAction\?\.kind !== "resume"[\s\S]*prepareForReview\(signal\.signalId\)/);
 });
 
 test("Capture reads the saved classification and checks privacy before requesting owner access", () => {

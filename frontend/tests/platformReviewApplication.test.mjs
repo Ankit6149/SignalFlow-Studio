@@ -14,13 +14,15 @@ import {
 } from "../lib/domain/platformVariantRevisions.mjs";
 import { createPlatformReviewApplication } from "../lib/application/platformReviewApplication.mjs";
 import { createIdentityApplication } from "../lib/application/identityApplication.mjs";
-import { projectOwnerComingUp } from "../lib/application/todayDecisionApplication.mjs";
-import { createMemoryContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
+import { createNarrativeMemoryApplication } from "../lib/application/narrativeMemoryApplication.mjs";
+import { createTodayDecisionApplication, projectOwnerComingUp } from "../lib/application/todayDecisionApplication.mjs";
+import { createBrowserContentPlanningRepository, createMemoryContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
 import { createPostgresContentPlanningRepository } from "../lib/infrastructure/postgresContentPlanningAdapter.mjs";
 import { createMemoryContentReviewRepository } from "../lib/infrastructure/contentReviewAdapters.mjs";
 import { createMemoryContentOpportunityRepository } from "../lib/infrastructure/contentOpportunityAdapters.mjs";
 import { createMemoryContentSignalRepository } from "../lib/infrastructure/contentSignalAdapters.mjs";
 import { createMemoryIdentityRepository } from "../lib/infrastructure/identityAdapters.mjs";
+import { createMemoryNarrativeMemoryRepository } from "../lib/infrastructure/narrativeMemoryAdapters.mjs";
 import { createDeterministicIdService } from "../lib/domain/ports.mjs";
 
 const NOW = "2026-08-17T14:30:00.000Z";
@@ -70,7 +72,7 @@ function opportunity() {
   });
 }
 
-async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter, narrativeMemoryApplication, clock = { now: () => NOW }, beforeApprovalStatusWrite, wrapPlanningRepository = (repository) => repository } = {}) {
+async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter, narrativeMemoryApplication, decisionStatusRecovery, clock = { now: () => NOW }, beforeApprovalStatusWrite, wrapPlanningRepository = (repository) => repository } = {}) {
   const ids = createDeterministicIdService("review");
   const identityRepository = createMemoryIdentityRepository();
   const identityApplication = createIdentityApplication({
@@ -165,6 +167,7 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
     identityApplication,
     inferenceAdapter: adapter,
     narrativeMemoryApplication,
+    decisionStatusRecovery,
     workspaceId: "local-personal",
     userId: "owner",
     clock,
@@ -172,6 +175,138 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
   });
   return { application, planningRepository, reviewRepository, revision };
 }
+
+async function assertHostedRevisionRace(operation) {
+  const historyRead = Promise.withResolvers();
+  const resumeEdit = Promise.withResolvers();
+  const writes = [];
+  let pauseHistory = false;
+  const { application, planningRepository, revision } = await fixture({
+    wrapPlanningRepository(memory) {
+      const postgres = createPostgresContentPlanningRepository({
+        workspaceId: "local-personal",
+        database: {
+          async query(sql, [variantId, workspaceId, parentId, strategyId, pieceId, destination, updatedAt, patchJson, revisionId, revisionJson, schemaVersion]) {
+            assert.match(sql, /WITH attached AS \([\s\S]*UPDATE sf_content_planning_records[\s\S]*record ->> 'currentRevisionId' = \$3[\s\S]*INSERT INTO sf_content_planning_records[\s\S]*FROM attached/);
+            assert.match(sql, /workspace_id = \$2/);
+            assert.doesNotMatch(sql, /ON CONFLICT/);
+            const current = await memory.get(variantId);
+            const wrote = current.currentRevisionId === parentId && current.workspaceId === workspaceId;
+            writes.push({ parentId, wrote });
+            if (!wrote) return { rows: [] };
+            const record = JSON.parse(revisionJson);
+            assert.equal(record.parentRevisionId, parentId);
+            assert.equal(record.platformVariantRevisionId, revisionId);
+            assert.equal(record.schemaVersion, schemaVersion);
+            assert.equal(record.createdAt, updatedAt);
+            const patch = JSON.parse(patchJson);
+            assert.equal(patch.currentRevisionId, revisionId);
+            assert.equal(patch.status, "review");
+            await memory.upsert({ ...current, ...patch });
+            await memory.upsert(record);
+            return { rows: [{
+              record_id: revisionId, workspace_id: workspaceId, record_kind: record.kind,
+              narrative_strategy_id: strategyId, content_piece_id: pieceId, destination,
+              status: record.status, record,
+            }] };
+          },
+        },
+      });
+      return {
+        ...memory,
+        saveEditedRevisionIfCurrent: postgres.saveEditedRevisionIfCurrent,
+        async list() {
+          const history = await memory.list();
+          if (pauseHistory) {
+            pauseHistory = false;
+            historyRead.resolve();
+            await resumeEdit.promise;
+          }
+          return history;
+        },
+      };
+    },
+  });
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const initial = operation === "restore"
+    ? await application.editCurrentVariant(platformVariantId, { content: "The draft before restoring." })
+    : revision;
+  const expectedCurrentRevisionId = initial.platformVariantRevisionId;
+  const edit = (content) => application.editCurrentVariant(platformVariantId, {
+    content, expectedCurrentRevisionId,
+  });
+  writes.length = 0;
+  pauseHistory = true;
+  const delayed = operation === "restore"
+    ? application.restoreRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId })
+    : edit("An older tab's edit.");
+  await Promise.race([historyRead.promise, delayed]);
+  let winner;
+  try {
+    winner = await edit("The winning edit.");
+  } finally {
+    resumeEdit.resolve();
+  }
+  await assert.rejects(delayed, { code: "stale_revision_context" });
+  await assert.rejects(edit("Another edit sent after the pointer moved."), { code: "stale_revision_context" });
+  assert.equal((await planningRepository.get(platformVariantId)).currentRevisionId, winner.platformVariantRevisionId);
+  assert.deepEqual(writes, [
+    { parentId: expectedCurrentRevisionId, wrote: true },
+    { parentId: expectedCurrentRevisionId, wrote: false },
+  ]);
+  const history = await application.getRevisionHistory(platformVariantId);
+  const originalHistory = operation === "restore" ? [expectedCurrentRevisionId, platformVariantRevisionId] : [platformVariantRevisionId];
+  assert.deepEqual(history.map((entry) => entry.revision.platformVariantRevisionId), [winner.platformVariantRevisionId, ...originalHistory]);
+  assert.equal(history[0].approvalValid, false);
+}
+
+test("a hosted edit that loses its exact parent at write time leaves no revision behind", () => assertHostedRevisionRace("edit"));
+test("a hosted restore that loses its exact parent at write time leaves no revision behind", () => assertHostedRevisionRace("restore"));
+
+test("competing browser edits cannot replace the winning draft or leave an unattached revision", async () => {
+  const historyRead = Promise.withResolvers();
+  const resumeEdit = Promise.withResolvers();
+  let firstRead = true;
+  const { application, planningRepository, revision } = await fixture({
+    wrapPlanningRepository(memory) {
+      const storage = new Map();
+      const browser = createBrowserContentPlanningRepository({ getStorage: () => ({
+        getItem: (key) => storage.get(key) || null,
+        setItem: (key, value) => storage.set(key, value),
+      }) });
+      const seeded = memory.list().then(async (items) => {
+        for (const item of items) await browser.upsert(item);
+      });
+      return {
+        ...browser,
+        async get(id) { await seeded; return browser.get(id); },
+        async list() {
+          await seeded;
+          const items = await browser.list();
+          if (firstRead) {
+            firstRead = false;
+            historyRead.resolve();
+            await resumeEdit.promise;
+          }
+          return items;
+        },
+      };
+    },
+  });
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const delayed = application.editCurrentVariant(platformVariantId, { content: "Original tab edit." });
+  await Promise.race([historyRead.promise, delayed]);
+  let winner;
+  try {
+    winner = await application.editCurrentVariant(platformVariantId, { content: "Winning tab edit." });
+  } finally {
+    resumeEdit.resolve();
+  }
+  await assert.rejects(delayed, { code: "stale_revision_context" });
+  assert.equal((await planningRepository.get(platformVariantId)).currentRevisionId, winner.platformVariantRevisionId);
+  const history = await application.getRevisionHistory(platformVariantId);
+  assert.deepEqual(history.map((item) => item.revision.platformVariantRevisionId), [winner.platformVariantRevisionId, platformVariantRevisionId]);
+});
 
 test("review runs evidence then authenticity as separate exact-revision tasks and caches the persisted review", async () => {
   const calls = [];
@@ -283,10 +418,10 @@ test("approval does not overwrite a revision edited while saving its approval", 
   const removedMemory = [];
   const { application, revision, reviewRepository } = await fixture({
     narrativeMemoryApplication: {
-      async recordApprovedVariant() {
+      async recordApprovedVariant({ approval }) {
         started.resolve();
         await release.promise;
-        return { narrativeMemoryId: "pending-memory" };
+        return { narrativeMemoryId: "pending-memory", platformVariantApprovalId: approval.platformVariantApprovalId };
       },
       async removeMemory(id) { removedMemory.push(id); },
     },
@@ -336,10 +471,10 @@ test("approval rechecks the visible review after preparing narrative memory", as
   const { application, revision, reviewRepository } = await fixture({
     clock: { now: () => time },
     narrativeMemoryApplication: {
-      async recordApprovedVariant() {
+      async recordApprovedVariant({ approval }) {
         started.resolve();
         await release.promise;
-        return { narrativeMemoryId: "pending-memory" };
+        return { narrativeMemoryId: "pending-memory", platformVariantApprovalId: approval.platformVariantApprovalId };
       },
       async removeMemory(id) { removedMemory.push(id); },
     },
@@ -469,6 +604,131 @@ test("a refresh completed during the approval status write produces a stale resp
   assert.equal(current.review.platformVariantReviewId, refreshed.platformVariantReviewId);
   assert.equal(current.decision.platformVariantReviewId, shown.platformVariantReviewId);
   assert.equal(current.approvalValid, false);
+});
+
+test("a hosted status-write error preserves the exact approval across Plan and a reopened Today", async () => {
+  const { application, planningRepository, reviewRepository, revision } = await fixture({
+    decisionStatusRecovery: "hosted",
+    async beforeApprovalStatusWrite() { throw new Error("synthetic status write failure"); },
+  });
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const shown = await application.reviewCurrentVariant(platformVariantId);
+  const approval = await application.approveRevision(platformVariantId, platformVariantRevisionId, {
+    expectedCurrentRevisionId: platformVariantRevisionId,
+    expectedReviewId: shown.platformVariantReviewId,
+  });
+  assert.equal((await planningRepository.get(platformVariantId)).status, "review");
+  assert.equal(approval.platformVariantReviewId, shown.platformVariantReviewId);
+  assert.equal((await application.getReviewBundle(platformVariantId)).approvalValid, true);
+
+  const reopened = createTodayDecisionApplication({
+    contentPlanningRepository: planningRepository,
+    contentReviewRepository: reviewRepository,
+    contentSignalRepository: createMemoryContentSignalRepository([signal()]),
+    contentOpportunityRepository: createMemoryContentOpportunityRepository([opportunity()]),
+  });
+  const inbox = await reopened.listInbox();
+  assert.equal(inbox.decisions.length, 0);
+  const [item] = inbox.comingUp.flatMap((entry) => entry.destinations);
+  assert.equal(item.platformVariantRevisionId, platformVariantRevisionId);
+  assert.equal(item.content, revision.content);
+  assert.equal(inbox.comingUp[0].updatedAt, approval.decidedAt);
+});
+
+test("retrying the exact recorded approval reuses it after a failed status write", async () => {
+  let writes = 0;
+  const { application, reviewRepository, revision } = await fixture({
+    decisionStatusRecovery: "hosted",
+    async beforeApprovalStatusWrite() {
+      writes += 1;
+      throw new Error("synthetic status write failure");
+    },
+  });
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const shown = await application.reviewCurrentVariant(platformVariantId);
+  const approve = () => application.approveRevision(platformVariantId, platformVariantRevisionId, {
+    expectedCurrentRevisionId: platformVariantRevisionId, expectedReviewId: shown.platformVariantReviewId,
+  });
+  const original = await approve();
+  assert.equal((await approve()).platformVariantApprovalId, original.platformVariantApprovalId);
+  assert.equal(writes, 1);
+  assert.equal((await reviewRepository.list()).filter((item) => item.kind === "PlatformVariantApproval").length, 1);
+});
+
+test("replaying a recorded exact approval cannot undo a later rejection", async () => {
+  const { application, planningRepository, reviewRepository, revision } = await fixture();
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const shown = await application.reviewCurrentVariant(platformVariantId);
+  const approve = (expectedReviewId) => application.approveRevision(platformVariantId, platformVariantRevisionId, {
+    expectedCurrentRevisionId: platformVariantRevisionId, expectedReviewId,
+  });
+  await approve(shown.platformVariantReviewId);
+  const rejection = await application.rejectCurrentVariant(platformVariantId);
+  await assert.rejects(() => approve(shown.platformVariantReviewId), { code: "stale_decision_context" });
+  const plan = await application.getReviewBundle(platformVariantId);
+  assert.equal(plan.decision.platformVariantApprovalId, rejection.platformVariantApprovalId);
+  assert.equal(plan.approvalValid, false);
+  assert.equal(projectOwnerComingUp({
+    planningRecords: await planningRepository.list(),
+    reviewRecords: await reviewRepository.list(),
+  }).length, 0);
+  const refreshed = await application.reviewCurrentVariant(platformVariantId, { refresh: true });
+  const newApproval = await approve(refreshed.platformVariantReviewId);
+  assert.equal(newApproval.platformVariantReviewId, refreshed.platformVariantReviewId);
+});
+
+test("a failed second approval cannot delete prepared memory owned by an earlier approval", async () => {
+  const narrativeMemoryApplication = createNarrativeMemoryApplication({
+    narrativeMemoryRepository: createMemoryNarrativeMemoryRepository(),
+    workspaceId: "local-personal",
+    clock: { now: () => NOW },
+    idService: createDeterministicIdService("review-memory"),
+  });
+  let fail = false;
+  const { application, revision } = await fixture({
+    narrativeMemoryApplication,
+    async beforeApprovalStatusWrite() { if (fail) throw new Error("synthetic status write failure"); },
+  });
+  await application.reviewCurrentVariant(revision.platformVariantId);
+  const original = await application.approveCurrentVariant(revision.platformVariantId);
+  const [savedMemory] = await narrativeMemoryApplication.listMemory();
+  assert.equal(savedMemory.platformVariantApprovalId, original.platformVariantApprovalId);
+  fail = true;
+  await assert.rejects(application.approveCurrentVariant(revision.platformVariantId, "New approval note"), /synthetic status write failure/);
+  assert.deepEqual(await narrativeMemoryApplication.listMemory(), [savedMemory]);
+});
+
+test("a hosted status-write error cannot acknowledge an approval overtaken by a newer change", async (t) => {
+  for (const [change, code] of [
+    ["edit", "stale_revision_context"],
+    ["refresh", "stale_review_context"],
+    ["reject", "stale_decision_context"],
+  ]) {
+    await t.test(change, async () => {
+      const { application, planningRepository, reviewRepository, revision } = await fixture({
+        decisionStatusRecovery: "hosted",
+        async beforeApprovalStatusWrite() {
+          if (change === "edit") {
+            await application.editCurrentVariant(revision.platformVariantId, { content: "A competing owner edit." });
+          } else if (change === "refresh") {
+            await application.reviewCurrentVariant(revision.platformVariantId, { refresh: true });
+          } else {
+            await application.rejectCurrentVariant(revision.platformVariantId);
+          }
+          throw new Error("synthetic status write failure");
+        },
+      });
+      const shown = await application.reviewCurrentVariant(revision.platformVariantId);
+      await assert.rejects(application.approveRevision(revision.platformVariantId, revision.platformVariantRevisionId, {
+        expectedCurrentRevisionId: revision.platformVariantRevisionId,
+        expectedReviewId: shown.platformVariantReviewId,
+      }), { code });
+      assert.equal(projectOwnerComingUp({
+        planningRecords: await planningRepository.list(),
+        reviewRecords: await reviewRepository.list(),
+      }).length, 0);
+    });
+  }
 });
 
 test("a delayed status write cannot supersede a completed decision for the same revision", async (t) => {

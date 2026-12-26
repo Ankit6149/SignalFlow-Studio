@@ -1,4 +1,5 @@
 import { createDomainRecord, parseDomainRecord, portableClone } from "./contracts.mjs";
+import { VARIANT_STATUSES } from "./contentPlanning.mjs";
 
 export const PLATFORM_REVIEW_SCHEMA_VERSION = 1;
 export const REVIEW_VERDICTS = Object.freeze({ PASS: "pass", WARN: "warn", BLOCK: "block" });
@@ -173,6 +174,16 @@ export function canApplyPlatformVariantDecisionStatus(current, status, decidedAt
     || (decidedAt === current.updatedAt && (current.status === status || status === APPROVAL_DECISIONS.REJECTED));
 }
 
+export function canReflectCurrentVariantDecision(variant, decision) {
+  // The immutable decision can lead the cached status, but cannot override a newer cached decision.
+  return [VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.APPROVED, VARIANT_STATUSES.REJECTED].includes(variant.status)
+    && decision.workspaceId === variant.workspaceId
+    && decision.platformVariantId === variant.platformVariantId
+    && decision.platformVariantRevisionId === variant.currentRevisionId
+    && decision.destination === variant.destination
+    && canApplyPlatformVariantDecisionStatus(variant, decision.decision, decision.decidedAt);
+}
+
 export function normalizePlatformVariantApproval(input = {}) {
   const parsed = input?.kind === "PlatformVariantApproval" && input?.schemaVersion
     ? parseDomainRecord(input, "PlatformVariantApproval")
@@ -200,6 +211,14 @@ export function normalizePlatformVariantApproval(input = {}) {
 
 export function createPlatformVariantApproval(values = {}) {
   return normalizePlatformVariantApproval(values);
+}
+
+export function platformVariantApprovalSubmissionKey(record) {
+  if (record.kind !== "PlatformVariantApproval" || record.decision !== APPROVAL_DECISIONS.APPROVED) return null;
+  return JSON.stringify([
+    record.workspaceId, record.platformVariantId, record.platformVariantRevisionId,
+    record.platformVariantReviewId, record.destination, record.decidedBy, record.note,
+  ]);
 }
 
 export function reviewAllowsApproval(reviewInput) {

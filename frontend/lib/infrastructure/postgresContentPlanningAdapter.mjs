@@ -4,7 +4,11 @@ import {
   normalizeNarrativeStrategy,
   normalizePlatformVariant,
 } from "../domain/contentPlanning.mjs";
-import { normalizePlatformVariantRevision } from "../domain/platformVariantRevisions.mjs";
+import {
+  attachPlatformVariantRevision,
+  normalizePlatformVariantRevision,
+  PLATFORM_VARIANT_REVISION_ORIGINS,
+} from "../domain/platformVariantRevisions.mjs";
 
 const SUPPORTED = new Set(["NarrativeStrategy", "ContentPiece", "PlatformVariant", "PlatformVariantRevision"]);
 
@@ -197,6 +201,94 @@ RETURNING *`, [
     return rows.length === 1;
   }
 
+  async function saveEditedRevisionIfCurrent(variantInput, revisionInput) {
+    const variant = assertOwned(normalizePlatformVariant(variantInput));
+    const revision = assertOwned(normalizePlatformVariantRevision(revisionInput));
+    if (revision.origin !== PLATFORM_VARIANT_REVISION_ORIGINS.EDITED
+      || !variant.currentRevisionId || revision.parentRevisionId !== variant.currentRevisionId) {
+      throw new TypeError("A hosted edit must descend from the exact current revision.");
+    }
+    const next = attachPlatformVariantRevision(variant, revision, revision.createdAt);
+    const variantPatch = {
+      status: next.status,
+      currentRevisionId: next.currentRevisionId,
+      identityContextSnapshotId: next.identityContextSnapshotId,
+      generationFailure: next.generationFailure,
+      updatedAt: next.updatedAt,
+    };
+    // Only a winning pointer update can insert the child. An insert error rolls back the whole statement.
+    const rows = resultRows(await db.query(`
+WITH attached AS (
+  UPDATE sf_content_planning_records
+  SET status = 'review', updated_at = $7::timestamptz, record = record || $8::jsonb
+  WHERE record_id = $1 AND workspace_id = $2
+    AND record_kind = 'PlatformVariant' AND status <> 'omitted'
+    AND record ->> 'currentRevisionId' = $3
+    AND narrative_strategy_id = $4 AND content_piece_id = $5 AND destination = $6
+  RETURNING workspace_id, narrative_strategy_id, content_piece_id, destination
+)
+INSERT INTO sf_content_planning_records (
+  record_id, workspace_id, record_kind, narrative_strategy_id, content_piece_id,
+  destination, status, record, schema_version, created_at, updated_at
+)
+SELECT $9::text, workspace_id, 'PlatformVariantRevision', narrative_strategy_id, content_piece_id,
+       destination, 'review', $10::jsonb, $11::integer, $7::timestamptz, $7::timestamptz
+FROM attached
+RETURNING *`, [
+      variant.platformVariantId, scope, variant.currentRevisionId, variant.narrativeStrategyId, variant.contentPieceId,
+      variant.destination, next.updatedAt, JSON.stringify(variantPatch), revision.platformVariantRevisionId,
+      JSON.stringify(revision), revision.schemaVersion,
+    ]));
+    return rows[0] ? planningRecordFromRow(rows[0]) : null;
+  }
+
+  async function replaceVariantIfUnchanged(expectedInput, nextInput, revisionInput = null) {
+    const expected = assertOwned(normalizePlatformVariant(expectedInput));
+    const next = assertOwned(normalizePlatformVariant(nextInput));
+    const revision = revisionInput ? assertOwned(normalizePlatformVariantRevision(revisionInput)) : null;
+    if (next.platformVariantId !== expected.platformVariantId || next.narrativeStrategyId !== expected.narrativeStrategyId
+      || next.contentPieceId !== expected.contentPieceId || next.destination !== expected.destination) {
+      throw new TypeError("A generation write must use the same platform variant and planning context.");
+    }
+    const attached = revision ? attachPlatformVariantRevision(expected, revision, next.updatedAt) : null;
+    if (next.currentRevisionId !== (attached ? attached.currentRevisionId : expected.currentRevisionId)
+      || (attached && (next.status !== attached.status || next.identityContextSnapshotId !== attached.identityContextSnapshotId))) {
+      throw new TypeError("A generated revision and its current variant must be saved together.");
+    }
+    const patch = {
+      status: next.status,
+      currentRevisionId: next.currentRevisionId,
+      identityContextSnapshotId: next.identityContextSnapshotId,
+      generationFailure: next.generationFailure,
+      updatedAt: next.updatedAt,
+    };
+    const update = `
+  UPDATE sf_content_planning_records
+  SET status = $9, updated_at = $10::timestamptz, record = record || $11::jsonb
+  WHERE record_id = $1 AND workspace_id = $2 AND record_kind = 'PlatformVariant'
+    AND status = $3 AND updated_at = $4::timestamptz
+    AND (record ->> 'currentRevisionId') IS NOT DISTINCT FROM $5::text
+    AND narrative_strategy_id = $6 AND content_piece_id = $7 AND destination = $8
+  RETURNING workspace_id, narrative_strategy_id, content_piece_id, destination`;
+    const args = [expected.platformVariantId, scope, expected.status, expected.updatedAt, expected.currentRevisionId,
+      expected.narrativeStrategyId, expected.contentPieceId, expected.destination, next.status, next.updatedAt, JSON.stringify(patch)];
+    if (!revision) return resultRows(await db.query(update, args)).length === 1;
+
+    // Attach the child only if this attempt still owns the generating variant.
+    const rows = resultRows(await db.query(`
+WITH attached AS (${update}
+)
+INSERT INTO sf_content_planning_records (
+  record_id, workspace_id, record_kind, narrative_strategy_id, content_piece_id,
+  destination, status, record, schema_version, created_at, updated_at
+)
+SELECT $12::text, workspace_id, 'PlatformVariantRevision', narrative_strategy_id, content_piece_id,
+       destination, 'review', $13::jsonb, $14::integer, $15::timestamptz, $15::timestamptz
+FROM attached
+RETURNING record_id`, [...args, revision.platformVariantRevisionId, JSON.stringify(revision), revision.schemaVersion, revision.createdAt]));
+    return rows.length === 1;
+  }
+
   async function updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
     const rows = resultRows(await db.query(`
 UPDATE sf_content_planning_records
@@ -215,5 +307,7 @@ RETURNING record_id`, [id, scope, revisionId, status, updatedAt]));
     return rows.length === 1;
   }
 
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus });
+  return assertPort("contentPlanningRepository", {
+    list, get, upsert, remove, updateCurrentVariantStatus, saveEditedRevisionIfCurrent, replaceVariantIfUnchanged,
+  });
 }

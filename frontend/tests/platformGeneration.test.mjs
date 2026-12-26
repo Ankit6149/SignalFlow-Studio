@@ -243,7 +243,9 @@ test("unchanged generation reuses current revision while explicit regeneration a
   assert.equal(cached.platformVariantRevisionId, first.platformVariantRevisionId);
   assert.equal(calls, 1);
 
-  const second = await application.regenerateVariant("variant-linkedin");
+  const second = await application.regenerateVariant("variant-linkedin", {
+    expectedCurrentRevisionId: first.platformVariantRevisionId,
+  });
   assert.equal(calls, 2);
   assert.equal(second.revisionNumber, 2);
   assert.notEqual(second.platformVariantRevisionId, first.platformVariantRevisionId);
@@ -252,6 +254,11 @@ test("unchanged generation reuses current revision while explicit regeneration a
   assert.equal(linkedin.history.length, 2);
   assert.equal(linkedin.currentRevision.platformVariantRevisionId, second.platformVariantRevisionId);
   assert.ok(linkedin.history.some((revision) => revision.platformVariantRevisionId === first.platformVariantRevisionId));
+
+  await assert.rejects(application.regenerateVariant("variant-linkedin", {
+    expectedCurrentRevisionId: first.platformVariantRevisionId,
+  }), { code: "stale_generation_context" });
+  assert.equal(calls, 2, "A stale regeneration request must not start another model call");
 });
 
 test("one platform failure does not delete or invalidate the successful platform revision", async () => {

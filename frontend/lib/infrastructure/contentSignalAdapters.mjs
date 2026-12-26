@@ -1,4 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
+import { lockBrowserStorage } from "./browserStorageLock.mjs";
 import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
 import { normalizeContentSignal } from "../domain/contentSignals.mjs";
 
@@ -168,7 +169,7 @@ export function createBrowserContentSignalRepository({
 
   async function upsert(input) {
     const signal = normalizeContentSignal(input);
-    const items = await list();
+    const items = readRaw().map(normalizeContentSignal);
     const existing = items.find((item) => item.signalId === signal.signalId);
     assertSameOwner(existing, signal);
     const duplicate = signalExternalEventKey(signal)
@@ -180,7 +181,7 @@ export function createBrowserContentSignalRepository({
   }
 
   async function remove(signalId) {
-    const items = await list();
+    const items = readRaw().map(normalizeContentSignal);
     const next = items.filter((item) => item.signalId !== signalId);
     write(next);
     return next.length !== items.length;
@@ -198,18 +199,18 @@ export function createBrowserContentSignalRepository({
       eventId: signal.externalEventRef.eventId,
     };
     if (!query) throw new TypeError("insertExternalIfAbsent requires a connected ContentSignal externalEventRef.");
-    const existing = await findByExternalEvent(query);
+    const existing = findExternalSignal(readRaw().map(normalizeContentSignal), query);
     if (existing) return { signal: existing, created: false };
     return { signal: await upsert(signal), created: true };
   }
 
   return assertPort("contentSignalRepository", {
-    list,
-    get,
-    upsert,
-    remove,
-    findByExternalEvent,
-    insertExternalIfAbsent,
+    list: lockBrowserStorage(key, list),
+    get: lockBrowserStorage(key, get),
+    upsert: lockBrowserStorage(key, upsert),
+    remove: lockBrowserStorage(key, remove),
+    findByExternalEvent: lockBrowserStorage(key, findByExternalEvent),
+    insertExternalIfAbsent: lockBrowserStorage(key, insertExternalIfAbsent),
   });
 }
 

@@ -1,4 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
+import { lockBrowserStorage } from "./browserStorageLock.mjs";
 import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
 import {
   normalizeContentPiece,
@@ -99,13 +100,13 @@ export function createBrowserContentPlanningRepository({ getStorage, key = "sign
   async function upsert(input) {
     const record = normalize(input);
     const id = recordId(record);
-    const items = await list();
+    const items = readRaw().map(normalize);
     assertSameOwner(items.find((item) => recordId(item) === id), record);
     write([record, ...items.filter((item) => recordId(item) !== id)]);
     return clone(record);
   }
   async function remove(id) {
-    const items = await list();
+    const items = readRaw().map(normalize);
     const next = items.filter((item) => recordId(item) !== id);
     write(next);
     return next.length !== items.length;
@@ -132,7 +133,14 @@ export function createBrowserContentPlanningRepository({ getStorage, key = "sign
     write(items);
     return true;
   }
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove, updateCurrentVariantStatus, replaceVariantIfUnchanged });
+  return assertPort("contentPlanningRepository", {
+    list: lockBrowserStorage(key, list),
+    get: lockBrowserStorage(key, get),
+    upsert: lockBrowserStorage(key, upsert),
+    remove: lockBrowserStorage(key, remove),
+    updateCurrentVariantStatus: lockBrowserStorage(key, updateCurrentVariantStatus),
+    replaceVariantIfUnchanged: lockBrowserStorage(key, replaceVariantIfUnchanged),
+  });
 }
 
 export function createStoreBackedContentPlanningRepository({ store, prefix = "content-plan/" } = {}) {

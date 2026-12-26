@@ -1,4 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
+import { lockBrowserStorage } from "./browserStorageLock.mjs";
 import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
 import { normalizeNarrativeMemory } from "../domain/narrativeMemory.mjs";
 
@@ -69,18 +70,23 @@ export function createBrowserNarrativeMemoryRepository({ getStorage, key = "sign
   async function upsert(input) {
     const record = normalizeNarrativeMemory(input);
     const keyId = recordId(record);
-    const items = await list();
+    const items = readRaw().map(normalizeNarrativeMemory);
     assertSameOwner(items.find((item) => recordId(item) === keyId), record);
     write([record, ...items.filter((item) => recordId(item) !== keyId)]);
     return clone(record);
   }
   async function remove(id) {
-    const items = await list();
+    const items = readRaw().map(normalizeNarrativeMemory);
     const next = items.filter((item) => recordId(item) !== id);
     write(next);
     return next.length !== items.length;
   }
-  return assertPort("narrativeMemoryRepository", { list, get, upsert, remove });
+  return assertPort("narrativeMemoryRepository", {
+    list: lockBrowserStorage(key, list),
+    get: lockBrowserStorage(key, get),
+    upsert: lockBrowserStorage(key, upsert),
+    remove: lockBrowserStorage(key, remove),
+  });
 }
 
 export function createStoreBackedNarrativeMemoryRepository({ store, prefix = "narrative-memory/" } = {}) {

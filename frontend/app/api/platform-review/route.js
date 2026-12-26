@@ -77,6 +77,7 @@ function statusFor(error) {
   const code = String(error?.code || "");
   if ([
     "stale_revision_context",
+    "stale_generation_context",
     "stale_review_context",
     "stale_decision_context",
     "stale_planning_contract",
@@ -113,12 +114,14 @@ async function responseBundle(apps, contentPieceId) {
   const generation = await apps.generationApplication.getGenerationBundle(contentPieceId);
   const variants = [];
   for (const entry of generation.variants) {
-    variants.push({
-      ...entry,
-      review: entry.currentRevision
-        ? await apps.reviewApplication.getReviewBundle(entry.variant.platformVariantId)
-        : null,
-    });
+    if (!entry.currentRevision) {
+      variants.push({ ...entry, review: null });
+      continue;
+    }
+    const revisionId = entry.currentRevision.platformVariantRevisionId;
+    const review = await apps.reviewApplication.getReviewBundleForRevision(entry.variant.platformVariantId, revisionId);
+    if (!review.isCurrent || review.revision?.platformVariantRevisionId !== revisionId) throw staleRevisionError();
+    variants.push({ ...entry, variant: review.variant, review });
   }
   return { contentPiece: generation.contentPiece, variants };
 }
@@ -128,15 +131,6 @@ function staleRevisionError() {
   error.code = "stale_revision_context";
   error.status = 409;
   return error;
-}
-
-async function assertExpectedCurrent(apps, platformVariantId, expectedCurrentRevisionId) {
-  const expected = opaque(expectedCurrentRevisionId, "expectedCurrentRevisionId");
-  const bundle = await apps.reviewApplication.getReviewBundle(platformVariantId);
-  if (!bundle.revision || bundle.revision.platformVariantRevisionId !== expected || !bundle.isCurrent) {
-    throw staleRevisionError();
-  }
-  return bundle;
 }
 
 function mediaConfirmationError(message) {
@@ -346,15 +340,16 @@ export async function POST(request) {
     }
 
     if (action === "regenerate_variant") {
-      await assertExpectedCurrent(apps, platformVariantId, body.expectedCurrentRevisionId);
-      const revision = await apps.generationApplication.regenerateVariant(platformVariantId);
+      const expectedCurrentRevisionId = opaque(body.expectedCurrentRevisionId, "expectedCurrentRevisionId");
+      const revision = await apps.generationApplication.regenerateVariant(platformVariantId, { expectedCurrentRevisionId });
       const autoReview = await automaticallyReviewRevision(apps, revision);
       return json({ ok: true, workspaceId: apps.workspaceId, action, revision, autoReview: safeAutoReview(autoReview) });
     }
 
     if (action === "edit_revision") {
-      await assertExpectedCurrent(apps, platformVariantId, body.expectedCurrentRevisionId);
+      const expectedCurrentRevisionId = opaque(body.expectedCurrentRevisionId, "expectedCurrentRevisionId");
       const revision = await apps.reviewApplication.editCurrentVariant(platformVariantId, {
+        expectedCurrentRevisionId,
         content: body.content,
         segments: Array.isArray(body.segments) ? body.segments : [],
         format: body.format || null,

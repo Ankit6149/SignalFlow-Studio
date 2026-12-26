@@ -80,6 +80,7 @@ export function createProductionHostedPlatformReviewApplications({
     contentSignalRepository: opportunityCore.contentSignalRepository,
     identityRepository,
     identityApplication,
+    decisionStatusRecovery: "hosted",
     inferenceAdapter,
     workspaceId,
     userId,

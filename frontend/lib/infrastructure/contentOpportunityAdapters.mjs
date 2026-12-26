@@ -1,4 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
+import { lockBrowserStorage } from "./browserStorageLock.mjs";
 import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
 import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
 
@@ -91,20 +92,25 @@ export function createBrowserContentOpportunityRepository({
 
   async function upsert(input) {
     const opportunity = normalizeContentOpportunity(input);
-    const items = await list();
+    const items = readRaw().map(normalizeContentOpportunity);
     assertSameOwner(items.find((item) => item.opportunityId === opportunity.opportunityId), opportunity);
     write([opportunity, ...items.filter((item) => item.opportunityId !== opportunity.opportunityId)]);
     return clone(opportunity);
   }
 
   async function remove(opportunityId) {
-    const items = await list();
+    const items = readRaw().map(normalizeContentOpportunity);
     const next = items.filter((item) => item.opportunityId !== opportunityId);
     write(next);
     return next.length !== items.length;
   }
 
-  return assertPort("contentOpportunityRepository", { list, get, upsert, remove });
+  return assertPort("contentOpportunityRepository", {
+    list: lockBrowserStorage(key, list),
+    get: lockBrowserStorage(key, get),
+    upsert: lockBrowserStorage(key, upsert),
+    remove: lockBrowserStorage(key, remove),
+  });
 }
 
 export function createStoreBackedContentOpportunityRepository({ store, prefix = "content-opportunity/" } = {}) {

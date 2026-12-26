@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserContentSignalApplication } from "../lib/application/browserContentSignalApplication.mjs";
 import { createBrowserContentOpportunityApplication } from "../lib/application/browserContentOpportunityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
-import { createBrowserTodayDecisionApplication, indexSignalReviewOpportunities } from "../lib/application/browserTodayDecisionApplication.mjs";
+import { createBrowserTodayDecisionApplication, indexSignalDraftActions } from "../lib/application/browserTodayDecisionApplication.mjs";
 import { CONTENT_SIGNAL_KINDS } from "../lib/domain/contentSignals.mjs";
 import { assertRemoteInferenceAllowed } from "../lib/inference/inferenceTasks.mjs";
 import styles from "./SignalsWorkspace.module.css";
@@ -332,7 +332,7 @@ export default function SignalsWorkspace() {
     });
   }, [libraryFilters, signals]);
 
-  const { opportunityBySignalId, reviewOpportunityBySignalId } = useMemo(() => {
+  const { opportunityBySignalId, draftActionBySignalId } = useMemo(() => {
     const bySignal = new Map();
     const newestFirst = [...opportunities].sort((left, right) => (
       Date.parse(right.updatedAt || right.createdAt || "") - Date.parse(left.updatedAt || left.createdAt || "")
@@ -344,7 +344,7 @@ export default function SignalsWorkspace() {
     }
     return {
       opportunityBySignalId: bySignal,
-      reviewOpportunityBySignalId: indexSignalReviewOpportunities(newestFirst, reviewInbox),
+      draftActionBySignalId: indexSignalDraftActions(newestFirst, reviewInbox),
     };
   }, [opportunities, reviewInbox]);
 
@@ -621,11 +621,11 @@ export default function SignalsWorkspace() {
                 const isActive = !["ignored", "archived", "snoozed"].includes(signal.status);
                 const currentOpportunity = opportunityBySignalId.get(signal.signalId) || null;
                 const feedback = notice?.signalId === signal.signalId ? notice : null;
-                const reviewOpportunityId = reviewOpportunityBySignalId.get(signal.signalId);
-                const savedReview = isActive && reviewOpportunityId
-                  ? { href: reviewHref(reviewOpportunityId), label: "Review drafts" }
+                const draftAction = draftActionBySignalId.get(signal.signalId);
+                const savedDraftAction = isActive && draftAction
+                  ? { href: reviewHref(draftAction.opportunityId), label: draftAction.kind === "resume" ? "Resume drafts" : "Review drafts" }
                   : null;
-                const nextAction = feedback?.href ? feedback : savedReview;
+                const nextAction = feedback?.href ? feedback : savedDraftAction;
                 return (
                   <article className={styles.signalCard} key={signal.signalId} tabIndex={-1} ref={focusSignalId === signal.signalId ? focusedSignalRef : null}>
                     <div className={styles.signalMeta}>
@@ -658,7 +658,7 @@ export default function SignalsWorkspace() {
                         </div>
                         <div className={styles.signalActions}>
                           {nextAction && <Link className={styles.primaryLink} ref={feedback?.href ? nextActionRef : undefined} href={nextAction.href}>{nextAction.label}</Link>}
-                          {isActive && !feedback?.pause && !feedback?.unlock && (
+                          {isActive && !feedback?.pause && !feedback?.unlock && draftAction?.kind !== "resume" && (
                             <button type="button" className={nextAction ? styles.quietButton : styles.ideaButton} onClick={() => prepareForReview(signal.signalId)} disabled={busy}>
                               {prepareBusyId === signal.signalId ? (PREPARE_STAGE_LABELS[prepareStage] || "Preparing…") : "Prepare for review"}
                             </button>

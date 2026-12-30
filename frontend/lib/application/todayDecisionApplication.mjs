@@ -289,6 +289,7 @@ function generationFailureGuidance(failure, label) {
     return `${label} stopped on a transient generation failure. The existing strategy and other destination work remain safe; retry this destination when ready.`;
   }
   const action = String(failure.recoveryAction || "");
+  if (action === "check_source") return `Open the source thought to verify its current text and privacy before preparing ${label} again.`;
   if (action === "replace_key") return `${label} cannot retry until the configured provider credential is corrected.`;
   if (action === "check_permissions") return `${label} cannot retry until the provider or model permission is corrected.`;
   if (action === "check_billing") return `${label} cannot retry until provider billing or credits are available.`;

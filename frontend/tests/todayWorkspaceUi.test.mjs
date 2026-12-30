@@ -26,6 +26,14 @@ test("Today keeps the primary owner interaction to judgment rather than workflow
   assert.doesNotMatch(component, /Run checks|Choose this direction|Build campaign plan|Generate drafts|Select a narrative direction/);
 });
 
+test("Today includes the destination in accessible names for repeated draft actions", async () => {
+  const component = await source("../components/TodayWorkspace.js");
+  assert.match(component, /const destination = destinationLabel\(item\.destination\)/);
+  assert.match(component, /aria-label=\{`\$\{approveLabel\} for \$\{destination\}`\}[^>]+onClick=\{\(\) => approve\(item\)\}/);
+  assert.match(component, /aria-label=\{`Request change for \$\{destination\}`\}[^\n]+>Request change/);
+  assert.match(component, /aria-label=\{`Reject for \$\{destination\}`\}[^\n]+>Reject/);
+  assert.match(component, /aria-label=\{`\$\{manualLabel\} for \$\{destinationLabel\(destination\.destination\)\}`\}/);
+});
 
 test("Today separates blocked work from approval-ready judgment using real review state", async () => {
   const component = await source("../components/TodayWorkspace.js");
@@ -125,7 +133,7 @@ test("Today delegates to application services and binds judgment to the exact vi
   assert.equal(component.match(/expectedReviewId: item\.platformVariantReviewId/g)?.length, 2);
   assert.match(component, /reviewApplication\.rejectRevision\(item\.platformVariantId, item\.platformVariantRevisionId/);
   assert.match(component, /expectedCurrentRevisionId:\s*item\.platformVariantRevisionId/);
-  assert.match(component, /changeApplication\.requestChange/);
+  assert.match(component, /changeApplication\.requestChange\(item\.platformVariantId, instruction, \{\s*expectedCurrentRevisionId: item\.platformVariantRevisionId/);
   assert.doesNotMatch(component, /\/api\/|generateJSON|localStorage\.(setItem|removeItem)/);
 });
 
@@ -134,15 +142,15 @@ test("Today fails safe when its visible decision became stale", async () => {
   assert.match(component, /error\?\.code === "stale_revision_context"/);
   assert.match(component, /newer revision became current/i);
   assert.match(component, /unseen content/i);
-  assert.match(component, /visible\.revision\?\.platformVariantRevisionId !== item\.platformVariantRevisionId/);
 });
 
 test("Today composes requested revision plus exact critics so the owner returns directly to judgment", async () => {
   const component = await source("../components/TodayWorkspace.js");
   const requestIndex = component.indexOf("await changeApplication.requestChange");
-  const reviewIndex = component.indexOf("await reviewApplication.reviewCurrentVariant", requestIndex);
+  const reviewIndex = component.indexOf("await reviewApplication.reviewRevision", requestIndex);
   assert.ok(requestIndex >= 0, "Today should request a bounded exact revision through the application service");
   assert.ok(reviewIndex > requestIndex, "Today should re-run critics after the requested revision is persisted");
+  assert.match(component, /reviewApplication\.reviewRevision\(item\.platformVariantId, nextRevision\.platformVariantRevisionId, \{\s*expectedCurrentRevisionId: nextRevision\.platformVariantRevisionId/);
   assert.match(component, /revisionCreated = true/);
   assert.match(component, /new revision was saved, but its checks did not finish/i);
   assert.match(component, /It will not appear as approval-ready until checks complete/i);

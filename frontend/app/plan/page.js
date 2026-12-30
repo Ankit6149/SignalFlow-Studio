@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import PlanWorkspace from "../../components/PlanWorkspace";
 
 export const metadata = {
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function PlanPage() {
-  return <PlanWorkspace />;
+  return <Suspense fallback={null}><PlanWorkspace /></Suspense>;
 }

@@ -157,13 +157,22 @@ test("successful natural-language change request records the parent revision and
     createdAt: NOW,
   });
   const { application: styleMemory } = styleFixture();
+  const instruction = "Use less promotional language and make it shorter.";
+  const options = { expectedCurrentRevisionId: parent.platformVariantRevisionId };
   const learned = withStyleLearningChangeRequests({
-    changeRequestApplication: { async requestChange() { return child; } },
+    changeRequestApplication: {
+      async requestChange(variantId, requestedInstruction, context) {
+        assert.equal(variantId, "variant-1");
+        assert.equal(requestedInstruction, instruction);
+        assert.deepEqual(context, options);
+        return child;
+      },
+    },
     contentPlanningRepository: { async get(id) { return id === parent.platformVariantRevisionId ? parent : null; } },
     styleMemoryApplication: styleMemory,
     clock: { now: () => NOW },
   });
-  const result = await learned.requestChange("variant-1", "Use less promotional language and make it shorter.");
+  const result = await learned.requestChange("variant-1", instruction, options);
   assert.equal(result.platformVariantRevisionId, child.platformVariantRevisionId);
   const events = await styleMemory.listFeedbackEvents();
   assert.equal(events.length, 1);

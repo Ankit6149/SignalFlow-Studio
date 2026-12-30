@@ -33,6 +33,14 @@ test("saving stays local and focuses the saved thought even after a different hi
   assert.match(component, /<button type="submit" disabled=\{busy\}>Save thought/);
 });
 
+test("editing thought details moves focus into the editor and restores it on save or cancel", () => {
+  assert.match(component, /const headline = editHeadlineRef\.current;\s*headline\?\.focus\(\{ preventScroll: true \}\);\s*headline\?\.scrollIntoView\(\{ block: "center", behavior: "instant" \}\);/);
+  assert.match(component, /<input ref=\{editHeadlineRef\} value=\{editDraft\.headline\}/);
+  assert.match(component, /function finishEdit\(signalId\) \{\s*setEditingId\(null\);\s*setEditDraft\(null\);\s*setFocusSignalId\(signalId\);/);
+  assert.match(component, /async function saveEdit[\s\S]+if \(!saved\) return;[\s\S]+finishEdit\(signalId\)/);
+  assert.match(component, /onClick=\{\(\) => finishEdit\(signal\.signalId\)\} disabled=\{busy\}>Cancel/);
+});
+
 test("draft requirements are visible and optional details stay collapsed", () => {
   assert.match(component, /Drafting requires owner access and a configured model/);
   assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Privacy and optional details/);

@@ -1,4 +1,5 @@
 import { assertPort, createSystemClock } from "../domain/ports.mjs";
+import { PROVIDER_ERROR_CODES } from "../ai/providerErrors.mjs";
 
 function requireMethod(target, method, label) {
   if (!target || typeof target[method] !== "function") throw new TypeError(`${label} requires ${method}().`);
@@ -12,6 +13,9 @@ function safeErrorCode(error) {
 
 function retryPolicyForError(errorCode) {
   const code = String(errorCode || "").trim().toLowerCase();
+  if (code === PROVIDER_ERROR_CODES.INVALID_CREDENTIALS || code === PROVIDER_ERROR_CODES.AUTHORIZATION) {
+    return Object.freeze({ maxAttempts: 1 });
+  }
   const match = code.match(/^vercel_gateway_http_(\d{3})$/);
   if (!match) return Object.freeze({});
   const status = Number(match[1]);

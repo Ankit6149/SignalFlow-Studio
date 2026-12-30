@@ -1,7 +1,7 @@
 import { assertPort } from "../domain/ports.mjs";
 import { lockBrowserStorage } from "./browserStorageLock.mjs";
-import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
-import { normalizeContentSignal } from "../domain/contentSignals.mjs";
+import { portableClone, serializeDomainRecord, stableStringify } from "../domain/contracts.mjs";
+import { CONTENT_SIGNAL_STATUSES, normalizeContentSignal, transitionContentSignal } from "../domain/contentSignals.mjs";
 
 function clone(value) {
   return portableClone(value);
@@ -204,6 +204,16 @@ export function createBrowserContentSignalRepository({
     return { signal: await upsert(signal), created: true };
   }
 
+  function markInterpretedIfCurrent(expected, at) {
+    const items = readRaw().map(normalizeContentSignal);
+    const index = items.findIndex((item) => item.signalId === expected.signalId);
+    const current = items[index];
+    if (current?.status !== CONTENT_SIGNAL_STATUSES.NEW || stableStringify(current) !== stableStringify(expected)) return false;
+    items[index] = transitionContentSignal(current, CONTENT_SIGNAL_STATUSES.INTERPRETED, at);
+    write(items);
+    return true;
+  }
+
   return assertPort("contentSignalRepository", {
     list: lockBrowserStorage(key, list),
     get: lockBrowserStorage(key, get),
@@ -211,6 +221,7 @@ export function createBrowserContentSignalRepository({
     remove: lockBrowserStorage(key, remove),
     findByExternalEvent: lockBrowserStorage(key, findByExternalEvent),
     insertExternalIfAbsent: lockBrowserStorage(key, insertExternalIfAbsent),
+    markInterpretedIfCurrent: lockBrowserStorage(key, markInterpretedIfCurrent),
   });
 }
 

@@ -156,6 +156,7 @@ function TodayComingUpSection({ items, onCopy, approvedRevisionId, verifiedManua
                 {item.destinations.map((destination) => {
                   const manualCopy = verifiedManualCopy?.origin === item.origin && matchesApprovedCopy(destination, verifiedManualCopy);
                   const text = approvedText(destination);
+                  const manualLabel = manualCopy ? "Hide approved text" : "View approved text";
                   return (
                     <div key={destination.platformVariantId}>
                       <span>{destinationLabel(destination.destination)} · Approved</span>
@@ -170,8 +171,9 @@ function TodayComingUpSection({ items, onCopy, approvedRevisionId, verifiedManua
                             type="button"
                             className={styles.manualTextButton}
                             aria-expanded={manualCopy}
+                            aria-label={`${manualLabel} for ${destinationLabel(destination.destination)}`}
                             onClick={() => onCopy(item.origin, destination, { manual: true })}
-                          >{manualCopy ? "Hide approved text" : "View approved text"}</button>
+                          >{manualLabel}</button>
                           {manualCopy && (
                             <textarea
                               aria-label={`Approved ${destinationLabel(destination.destination)} text`}
@@ -495,15 +497,13 @@ export default function TodayWorkspace() {
           expectedCurrentRevisionId: nextRevision.platformVariantRevisionId,
         });
       } else {
-        const visible = await reviewApplication.getReviewBundle(item.platformVariantId);
-        if (visible.revision?.platformVariantRevisionId !== item.platformVariantRevisionId) {
-          const error = new Error("A newer revision became current after this decision loaded.");
-          error.code = "stale_revision_context";
-          throw error;
-        }
-        await changeApplication.requestChange(item.platformVariantId, instruction);
+        const nextRevision = await changeApplication.requestChange(item.platformVariantId, instruction, {
+          expectedCurrentRevisionId: item.platformVariantRevisionId,
+        });
         revisionCreated = true;
-        await reviewApplication.reviewCurrentVariant(item.platformVariantId);
+        await reviewApplication.reviewRevision(item.platformVariantId, nextRevision.platformVariantRevisionId, {
+          expectedCurrentRevisionId: nextRevision.platformVariantRevisionId,
+        });
       }
       await reload(item.origin);
       setRequestingId("");
@@ -616,10 +616,12 @@ export default function TodayWorkspace() {
               const isRequesting = requestingId === item.decisionId;
               const isRejecting = rejectingId === item.decisionId;
               const mediaApprovalBlocked = Boolean(item.mediaBindings?.length && !mediaPreviewStates[item.decisionId]?.ready);
+              const destination = destinationLabel(item.destination);
+              const approveLabel = blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve";
               return (
                 <article className={styles.decision} key={item.decisionId} data-recommended={item.recommendedAction}>
                   <div className={styles.decisionMeta}>
-                    <div><span className={styles.destination}>{destinationLabel(item.destination)}</span><span>REVISION {item.revisionNumber}</span><span>{sourceLabel(item)}</span><span>{originLabel(item)}</span></div>
+                    <div><span className={styles.destination}>{destination}</span><span>REVISION {item.revisionNumber}</span><span>{sourceLabel(item)}</span><span>{originLabel(item)}</span></div>
                     <ReviewState item={item} />
                   </div>
 
@@ -642,9 +644,9 @@ export default function TodayWorkspace() {
                   ) : (
                     <div className={styles.actions}>
                       <div className={styles.mainActions}>
-                        <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} onClick={() => approve(item)} disabled={Boolean(busyId) || blocked || mediaApprovalBlocked}>{blocked ? "Resolve blockers first" : mediaApprovalBlocked ? "Resolve exact media preview" : busy ? "Saving…" : item.mediaBindings?.length ? "Approve text + media" : "Approve"}</button>
-                        <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={Boolean(busyId)}>Request change</button>
-                        <button type="button" className={styles.quietAction} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={Boolean(busyId)}>Reject</button>
+                        <button type="button" className={blocked ? styles.secondaryAction : styles.primaryAction} aria-label={`${approveLabel} for ${destination}`} onClick={() => approve(item)} disabled={Boolean(busyId) || blocked || mediaApprovalBlocked}>{approveLabel}</button>
+                        <button type="button" className={blocked ? styles.primaryAction : styles.secondaryAction} aria-label={`Request change for ${destination}`} onClick={() => { setRequestingId(item.decisionId); setChangeRequest(""); }} disabled={Boolean(busyId)}>Request change</button>
+                        <button type="button" className={styles.quietAction} aria-label={`Reject for ${destination}`} onClick={() => { setRejectingId(item.decisionId); setRejectNote(""); }} disabled={Boolean(busyId)}>Reject</button>
                       </div>
                     </div>
                   )}

@@ -19,8 +19,8 @@ test("exact revision review UI uses application services and exposes the intende
   assert.match(component, /Approve exact revision/);
   assert.match(component, /Reject exact revision/);
   assert.match(component, /reviewRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
-  assert.match(component, /editCurrentVariant/);
-  assert.match(component, /requestChange\(variant\.platformVariantId, instruction\)/);
+  assert.match(component, /editCurrentVariant\(variant\.platformVariantId, \{[^}]*expectedCurrentRevisionId: revision\.platformVariantRevisionId/);
+  assert.match(component, /requestChange\(variant\.platformVariantId, instruction, \{\s*expectedCurrentRevisionId: revision\.platformVariantRevisionId/);
   assert.match(component, /approveRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
   assert.match(component, /rejectRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
   assert.match(component, /expectedCurrentRevisionId:\s*revision\.platformVariantRevisionId/);

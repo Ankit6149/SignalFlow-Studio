@@ -143,8 +143,8 @@ export function withStyleLearningChangeRequests({
   requireMethod("styleMemoryApplication", "recordChangeRequest", styleMemoryApplication);
   const diagnostics = diagnosticsBuffer(clock);
 
-  async function requestChange(platformVariantId, instruction) {
-    const nextRevision = normalizePlatformVariantRevision(await changeRequestApplication.requestChange(platformVariantId, instruction));
+  async function requestChange(platformVariantId, instruction, options) {
+    const nextRevision = normalizePlatformVariantRevision(await changeRequestApplication.requestChange(platformVariantId, instruction, options));
     await safeLearn(diagnostics, "changes_requested", async () => {
       const parent = nextRevision.parentRevisionId
         ? await contentPlanningRepository.get(nextRevision.parentRevisionId)

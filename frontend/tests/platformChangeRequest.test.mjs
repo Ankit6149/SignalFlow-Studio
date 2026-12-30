@@ -10,6 +10,7 @@ import {
 } from "../lib/domain/contentPlanning.mjs";
 import {
   attachPlatformVariantRevision,
+  createEditedPlatformVariantRevision,
   createPlatformVariantRevision,
   createRequestedPlatformVariantRevision,
 } from "../lib/domain/platformVariantRevisions.mjs";
@@ -20,7 +21,7 @@ import {
 import { acceptPlatformRevisionRequest } from "../lib/ai/platformVariantRevisionRequest.mjs";
 import { createPlatformChangeRequestApplication } from "../lib/application/platformChangeRequestApplication.mjs";
 import { createIdentityApplication } from "../lib/application/identityApplication.mjs";
-import { createMemoryContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
+import { createBrowserContentPlanningRepository, createMemoryContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
 import { createMemoryContentReviewRepository } from "../lib/infrastructure/contentReviewAdapters.mjs";
 import { createMemoryContentOpportunityRepository } from "../lib/infrastructure/contentOpportunityAdapters.mjs";
 import { createMemoryContentSignalRepository } from "../lib/infrastructure/contentSignalAdapters.mjs";
@@ -243,4 +244,88 @@ test("change request uses exact current revision and review context, then makes 
   assert.ok(await setup.planningRepository.get("revision-change-1"));
   assert.ok((await setup.reviewRepository.list()).some((record) => record.kind === "PlatformVariantApproval" && record.platformVariantRevisionId === "revision-change-1"));
   assert.equal((await setup.reviewRepository.list()).some((record) => record.kind === "PlatformVariantReview" && record.platformVariantRevisionId === revised.platformVariantRevisionId), false);
+});
+
+function changeApplication(setup, { inferenceAdapter, ...options }) {
+  return createPlatformChangeRequestApplication({
+    contentPlanningRepository: setup.planningRepository,
+    contentReviewRepository: setup.reviewRepository,
+    contentOpportunityRepository: setup.opportunityRepository,
+    contentSignalRepository: setup.signalRepository,
+    identityRepository: setup.identityRepository,
+    inferenceAdapter,
+    clock: { now: () => NOW },
+    idService: setup.ids,
+    ...options,
+  });
+}
+
+test("a stale hosted change request stops before model dispatch", async () => {
+  const setup = await fixture();
+  const application = changeApplication(setup, {
+    inferenceAdapter: { async execute() { assert.fail("A stale command must not dispatch inference."); } },
+  });
+  await assert.rejects(application.requestChange("variant-change", "Shorten the opening.", {
+    expectedCurrentRevisionId: "stale-revision",
+  }), { code: "stale_revision_context" });
+});
+
+test("a newly private thought prevents model dispatch for a pending change request", async () => {
+  const setup = await fixture();
+  const application = changeApplication(setup, {
+    styleMemoryApplication: {
+      async relevantMemory() {
+        const thought = await setup.signalRepository.get("signal-change");
+        await setup.signalRepository.upsert({ ...thought, privacyClassification: "device_private" });
+        return [];
+      },
+    },
+    inferenceAdapter: { async execute() { assert.fail("A newly private thought must not dispatch inference."); } },
+  });
+  await assert.rejects(application.requestChange("variant-change", "Shorten the opening.", {
+    expectedCurrentRevisionId: setup.parentRevision.platformVariantRevisionId,
+  }), { code: "stale_change_source" });
+});
+
+test("a late model change cannot replace a newer edit or leave an unattached revision", async () => {
+  const setup = await fixture();
+  const data = new Map();
+  const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+  const planning = createBrowserContentPlanningRepository({ getStorage: () => storage });
+  for (const record of await setup.planningRepository.list()) await planning.upsert(record);
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const application = changeApplication(setup, {
+    contentPlanningRepository: planning,
+    inferenceAdapter: {
+      async execute({ task }) {
+        started.resolve();
+        await finish.promise;
+        return {
+          output: { format: "single_post", content: "Late synthetic writer output." },
+          provenance: { taskId: task.taskId, provider: "fixture", model: "fixture", routeKind: "local" },
+        };
+      },
+    },
+  });
+  const parent = setup.parentRevision;
+  const variant = await planning.get(parent.platformVariantId);
+  const pending = application.requestChange(variant.platformVariantId, "Shorten the opening.", {
+    expectedCurrentRevisionId: parent.platformVariantRevisionId,
+  });
+  await Promise.race([started.promise, pending]);
+  const winner = createEditedPlatformVariantRevision({
+    platformVariantRevisionId: "concurrent-manual-edit",
+    parentRevision: parent,
+    revisionNumber: 2,
+    content: "A newer manual edit.",
+    editedBy: "owner",
+    createdAt: NOW,
+  });
+  assert.equal(await planning.replaceVariantIfUnchanged(variant, attachPlatformVariantRevision(variant, winner, NOW), winner), true);
+  finish.resolve();
+  await assert.rejects(pending, { code: "stale_revision_context" });
+  assert.equal((await planning.get(variant.platformVariantId)).currentRevisionId, winner.platformVariantRevisionId);
+  const ids = (await planning.list()).filter((record) => record.kind === "PlatformVariantRevision").map((record) => record.platformVariantRevisionId);
+  assert.deepEqual(new Set(ids), new Set([parent.platformVariantRevisionId, winner.platformVariantRevisionId]));
 });

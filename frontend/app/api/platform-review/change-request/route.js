@@ -68,17 +68,10 @@ async function readBody(request) {
   }
 }
 
-function staleRevisionError() {
-  const error = new Error("A newer hosted revision exists. Reload before requesting a change to unseen content.");
-  error.code = "stale_revision_context";
-  error.status = 409;
-  return error;
-}
-
 function publicError(error) {
   const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
     ? error.status
-    : error?.code === "stale_revision_context"
+    : ["stale_revision_context", "stale_planning_contract", "stale_change_source"].includes(error?.code)
       ? 409
       : error instanceof TypeError
         ? 400
@@ -103,15 +96,7 @@ export async function POST(request) {
     const apps = createProductionHostedPlatformReviewApplications({
       origin: new URL(request.url).origin,
     });
-    const visible = await apps.reviewApplication.getReviewBundle(platformVariantId);
-    if (
-      !visible.revision
-      || visible.revision.platformVariantRevisionId !== expectedCurrentRevisionId
-      || !visible.isCurrent
-    ) {
-      throw staleRevisionError();
-    }
-    const revision = await apps.changeApplication.requestChange(platformVariantId, changeRequest);
+    const revision = await apps.changeApplication.requestChange(platformVariantId, changeRequest, { expectedCurrentRevisionId });
     return json({
       ok: true,
       workspaceId: apps.workspaceId,

@@ -1,9 +1,12 @@
 import { assertPort, createSystemClock } from "../domain/ports.mjs";
+import { PROVIDER_ERROR_CODES } from "../ai/providerErrors.mjs";
 
 export const GP2_RECOVERABLE_OPPORTUNITY_ERROR_CODES = Object.freeze([
   "inference_route_unavailable",
   "vercel_gateway_http_401",
   "vercel_gateway_http_403",
+  PROVIDER_ERROR_CODES.INVALID_CREDENTIALS,
+  PROVIDER_ERROR_CODES.AUTHORIZATION,
 ]);
 
 function requiredOpaque(value, field) {

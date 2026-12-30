@@ -400,6 +400,20 @@ RETURNING ${SIGNAL_COLUMNS}`, signalParams(signal)));
     return rows.length === 1;
   }
 
+  async function markInterpretedIfCurrent(expectedInput, at) {
+    const expected = normalizeContentSignal(expectedInput);
+    const owner = assertWorkspaceScope(scope, expected.workspaceId);
+    const rows = resultRows(await db.query(`
+UPDATE sf_content_signals
+SET status = 'interpreted', updated_at = $3::timestamptz, status_changed_at = $3::timestamptz
+WHERE signal_id = $1 AND workspace_id = $2 AND status = 'new' AND updated_at = $4::timestamptz
+  AND privacy_classification = $5 AND headline = $6 AND summary = $7
+  AND boundary_note IS NOT DISTINCT FROM $8::text
+RETURNING signal_id`, [expected.signalId, owner, at, expected.updatedAt,
+      expected.privacyClassification, expected.headline, expected.summary, expected.boundaryNote]));
+    return rows.length === 1;
+  }
+
   async function findByExternalEvent({ workspaceId: queryWorkspaceId, provider, eventId } = {}) {
     const owner = assertWorkspaceScope(scope, queryWorkspaceId);
     const normalizedProvider = String(provider || "").trim().toLowerCase();
@@ -450,6 +464,7 @@ RETURNING ${SIGNAL_COLUMNS}`, signalParams(signal)));
     remove,
     findByExternalEvent,
     insertExternalIfAbsent,
+    markInterpretedIfCurrent,
   });
 }
 

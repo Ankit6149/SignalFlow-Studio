@@ -195,6 +195,11 @@ export function createPlatformGenerationApplication({
     }
     if (retryingInterrupted && (!guardedWrite || variant.status !== VARIANT_STATUSES.GENERATING
       || variant.updatedAt !== expectedGenerationUpdatedAt)) throw staleGeneration();
+    if (variant.status === VARIANT_STATUSES.GENERATING && !retryingInterrupted) {
+      const error = new Error("This destination is already generating. Use the destination retry if it was interrupted.");
+      error.code = "generation_in_progress";
+      throw error;
+    }
     if (variant.status === VARIANT_STATUSES.OMITTED) {
       const error = new Error(`${variant.destination === "x" ? "X" : "LinkedIn"} is explicitly omitted by the approved campaign plan.`);
       error.code = "platform_variant_omitted";
@@ -214,6 +219,14 @@ export function createPlatformGenerationApplication({
     }
 
     const sourceSignal = await sourceForStrategy(strategy);
+    const sourceInput = minimizedSignal(sourceSignal);
+    const sourceSnapshot = stableStringify(sourceInput);
+    async function assertSourceCurrent() {
+      if (stableStringify(minimizedSignal(await sourceForStrategy(strategy))) === sourceSnapshot) return;
+      const error = new Error("The source thought or its privacy setting changed during drafting.");
+      error.code = "stale_generation_source";
+      throw error;
+    }
     const identityBundle = await identityApplication.getActiveBundle({ platform: variant.destination, projectId: strategy.projectId || null });
     if (!identityBundle.identity || !identityBundle.voice || !identityBundle.boundary || !identityBundle.platformExpression) {
       const error = new Error(`Set up Voice including ${variant.destination === "x" ? "X" : "LinkedIn"} expression before generating this draft.`);
@@ -268,13 +281,14 @@ export function createPlatformGenerationApplication({
       await plans.upsert(generating);
     }
     try {
+      await assertSourceCurrent();
       const result = await inference.execute({
         task,
         input: {
           strategy,
           contentPiece,
           variant,
-          sourceSignal: minimizedSignal(sourceSignal),
+          sourceSignal: sourceInput,
           identityContext,
           styleMemory,
           dataClassification: sourceSignal.privacyClassification,
@@ -304,6 +318,7 @@ export function createPlatformGenerationApplication({
         },
         createdAt: now,
       });
+      await assertSourceCurrent();
       if (guardedWrite) {
         const nextVariant = attachPlatformVariantRevision(generating, revision, now);
         if (!await plans.replaceVariantIfUnchanged(generating, nextVariant, revision)) throw staleGeneration();
@@ -337,7 +352,7 @@ export function createPlatformGenerationApplication({
     }
   }
 
-  async function generateReadyVariants(contentPieceId) {
+  async function generateReadyVariants(contentPieceId, { resumeInterrupted = false } = {}) {
     const piece = await requirePiece(contentPieceId);
     const all = await plans.list();
     const variants = all
@@ -348,7 +363,10 @@ export function createPlatformGenerationApplication({
     const failed = [];
     for (const variant of variants) {
       try {
-        generated.push(await generateVariant(variant.platformVariantId, { expectedCurrentRevisionId: null }));
+        generated.push(await generateVariant(variant.platformVariantId, {
+          expectedCurrentRevisionId: null,
+          expectedGenerationUpdatedAt: resumeInterrupted && variant.status === VARIANT_STATUSES.GENERATING ? variant.updatedAt : undefined,
+        }));
       } catch (error) {
         failed.push({ platformVariantId: variant.platformVariantId, destination: variant.destination, code: error?.code || "platform_generation_failed", message: error?.message || "Platform generation failed." });
       }

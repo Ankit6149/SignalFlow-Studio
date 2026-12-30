@@ -123,18 +123,25 @@ async function identityApplication(ids = createDeterministicIdService("identity"
   return application;
 }
 
-async function fixture({ xDecision = "include", inferenceAdapter } = {}) {
+async function fixture({ xDecision = "include", inferenceAdapter, beforeGenerating } = {}) {
   const strategy = approvedStrategy({ xDecision });
   const piece = createPrimaryContentPiece({ contentPieceId: "piece-1", strategy, opportunityId: "opportunity-1", createdAt: NOW });
   const linkedin = createPlannedPlatformVariant({ platformVariantId: "variant-linkedin", contentPiece: piece, strategy, destination: "linkedin", createdAt: NOW });
   const x = createPlannedPlatformVariant({ platformVariantId: "variant-x", contentPiece: piece, strategy, destination: "x", createdAt: NOW });
   const ids = createDeterministicIdService("generation");
   const planningRepository = createMemoryContentPlanningRepository([strategy, piece, linkedin, x]);
+  const signalRepository = createMemoryContentSignalRepository([signal()]);
   const identity = await identityApplication(ids);
   const application = createPlatformGenerationApplication({
-    contentPlanningRepository: planningRepository,
+    contentPlanningRepository: beforeGenerating ? {
+      ...planningRepository,
+      async upsert(record) {
+        if (record.status === "generating") await beforeGenerating(signalRepository);
+        return planningRepository.upsert(record);
+      },
+    } : planningRepository,
     contentOpportunityRepository: createMemoryContentOpportunityRepository([opportunity()]),
-    contentSignalRepository: createMemoryContentSignalRepository([signal()]),
+    contentSignalRepository: signalRepository,
     identityApplication: identity,
     inferenceAdapter: inferenceAdapter || {
       async execute({ task, input }) {
@@ -151,7 +158,7 @@ async function fixture({ xDecision = "include", inferenceAdapter } = {}) {
     clock: { now: () => NOW },
     idService: ids,
   });
-  return { application, planningRepository, strategy, piece, linkedin, x };
+  return { application, planningRepository, signalRepository, strategy, piece, linkedin, x };
 }
 
 function revisionInput(overrides = {}) {
@@ -397,4 +404,70 @@ test("retrying a failed row does not replace a draft saved while the writer was 
   assert.equal(calls, 2);
   assert.equal((await planningRepository.get(x.platformVariantId)).currentRevisionId, replacement.platformVariantRevisionId);
   assert.deepEqual((await planningRepository.list()).filter((item) => item.kind === "PlatformVariantRevision"), [replacement]);
+});
+
+test("generation rereads the source after claiming the draft and before inference", async () => {
+  let requests = 0;
+  const { application, planningRepository, x } = await fixture({
+    async beforeGenerating(repository) {
+      await repository.upsert(signal({ privacyClassification: "restricted" }));
+    },
+    inferenceAdapter: {
+      async execute() { requests += 1; throw new Error("Synthetic fetch must not run"); },
+    },
+  });
+  await assert.rejects(application.generateVariant(x.platformVariantId), { code: "stale_generation_source" });
+  assert.equal(requests, 0);
+  const variant = await planningRepository.get(x.platformVariantId);
+  assert.equal(variant.currentRevisionId, null);
+  assert.equal(variant.generationFailure.code, "stale_generation_source");
+  assert.equal(variant.generationFailure.retryable, false);
+});
+
+test("a source change during inference leaves the delayed draft unattached", async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { application, planningRepository, signalRepository, x } = await fixture({
+    inferenceAdapter: {
+      async execute() {
+        started.resolve();
+        await release.promise;
+        return { output: { format: "single_post", content: "Synthetic delayed draft." } };
+      },
+    },
+  });
+  const generation = application.generateVariant(x.platformVariantId);
+  const result = assert.rejects(generation, { code: "stale_generation_source" });
+  await started.promise;
+  await signalRepository.upsert(signal({ summary: "A newer synthetic thought." }));
+  release.resolve();
+  await result;
+  assert.equal((await planningRepository.list()).some((record) => record.kind === "PlatformVariantRevision"), false);
+});
+
+test("ordinary preparation does not dispatch a second draft for a generating destination", async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let calls = 0;
+  const { application, x } = await fixture({
+    inferenceAdapter: {
+      async execute() {
+        calls += 1;
+        if (calls === 1) {
+          started.resolve();
+          await release.promise;
+        }
+        return { output: { format: "single_post", content: "Synthetic in-flight draft." } };
+      },
+    },
+  });
+  const inFlight = application.generateVariant(x.platformVariantId);
+  await started.promise;
+  try {
+    await assert.rejects(application.generateVariant(x.platformVariantId), { code: "generation_in_progress" });
+    assert.equal(calls, 1);
+  } finally {
+    release.resolve();
+    await inFlight;
+  }
 });

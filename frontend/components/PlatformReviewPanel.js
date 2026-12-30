@@ -133,6 +133,7 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
         content: isThread ? "" : value,
         segments,
         format: revision.format,
+        expectedCurrentRevisionId: revision.platformVariantRevisionId,
       }),
       "Edit saved as a new immutable revision. Exact media bindings are preserved; the previous review/approval remains historical and no longer applies to the current draft.",
     );
@@ -145,7 +146,9 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
     if (!instruction) return;
     const saved = await run(
       "request-change",
-      () => changeRequestApplication.requestChange(variant.platformVariantId, instruction),
+      () => changeRequestApplication.requestChange(variant.platformVariantId, instruction, {
+        expectedCurrentRevisionId: revision.platformVariantRevisionId,
+      }),
       "SignalFlow created a new immutable text revision while preserving the exact media binding. The previous review/approval is historical; run checks again before approval.",
     );
     if (saved) {

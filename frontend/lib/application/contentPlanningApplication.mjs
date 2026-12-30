@@ -189,6 +189,13 @@ export function createContentPlanningApplication({
     return assertOwned(normalizeContentSignal(stored));
   }
 
+  async function assertStrategySourceUnchanged(opportunity, sourceSignal) {
+    const current = await requireSourceSignal(opportunity);
+    if (stableStringify(current) !== stableStringify(sourceSignal)) {
+      throw planningError("stale_strategy_source", "The source thought or its privacy setting changed during planning. Open the current thought before retrying.");
+    }
+  }
+
   async function requirePinnedProjectContext(opportunity) {
     if (!opportunity.projectContextSnapshotId) return null;
     if (!projectContexts) {
@@ -292,6 +299,7 @@ export function createContentPlanningApplication({
       ],
       createdAt: now,
     });
+    await assertStrategySourceUnchanged(opportunity, sourceSignal);
     const result = await inference.execute({
       task,
       input: {
@@ -301,6 +309,7 @@ export function createContentPlanningApplication({
         dataClassification,
       },
     });
+    await assertStrategySourceUnchanged(opportunity, sourceSignal);
     const strategy = createNarrativeStrategy({
       narrativeStrategyId: appIds.create("strategy"),
       workspaceId: ownerWorkspaceId,

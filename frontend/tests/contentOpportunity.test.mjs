@@ -12,7 +12,7 @@ import {
   INFERENCE_TASK_TYPES,
 } from "../lib/inference/inferenceTasks.mjs";
 import { createContentOpportunityApplication } from "../lib/application/contentOpportunityApplication.mjs";
-import { createMemoryContentSignalRepository } from "../lib/infrastructure/contentSignalAdapters.mjs";
+import { createBrowserContentSignalRepository, createMemoryContentSignalRepository } from "../lib/infrastructure/contentSignalAdapters.mjs";
 import {
   createBrowserContentOpportunityRepository,
   createMemoryContentOpportunityRepository,
@@ -174,6 +174,52 @@ test("application evaluates once, persists, caches unchanged input, and saves an
   assert.match(custom.customAngle.summary, /engineering decision/);
 });
 
+for (const checkpoint of ["before dispatch", "during inference"]) {
+  test(`opportunity evaluation preserves a privacy change ${checkpoint}`, async () => {
+    const source = signal();
+    const sourceRepository = createMemoryContentSignalRepository([source]);
+    const opportunityRepository = createMemoryContentOpportunityRepository();
+    const restrict = () => sourceRepository.upsert({ ...source, privacyClassification: "restricted" });
+    let inferenceCalls = 0;
+    const app = createContentOpportunityApplication({
+      contentOpportunityRepository: {
+        ...opportunityRepository,
+        async list() {
+          if (checkpoint === "before dispatch") await restrict();
+          return opportunityRepository.list();
+        },
+      },
+      contentSignalRepository: sourceRepository,
+      inferenceAdapter: {
+        async execute({ task }) {
+          inferenceCalls += 1;
+          if (checkpoint === "during inference") await restrict();
+          return {
+            output: evaluation(),
+            provenance: {
+              taskId: task.taskId,
+              taskType: task.taskType,
+              provider: "synthetic",
+              model: "fixture",
+              routeKind: "remote",
+              evaluatedAt: NOW,
+            },
+          };
+        },
+      },
+      clock: { now: () => NOW },
+      idService: createDeterministicIdService("privacy"),
+    });
+
+    await assert.rejects(app.evaluateSignal(source.signalId), { code: "stale_opportunity_source" });
+    assert.equal(inferenceCalls, checkpoint === "before dispatch" ? 0 : 1);
+    assert.deepEqual(await opportunityRepository.list(), []);
+    const current = await sourceRepository.get(source.signalId);
+    assert.equal(current.privacyClassification, "restricted");
+    assert.equal(current.status, "new");
+  });
+}
+
 test("browser opportunity repository survives reopen and keeps workspace ownership", async () => {
   const storage = new Map();
   const localStorage = {
@@ -201,4 +247,21 @@ test("browser opportunity repository survives reopen and keeps workspace ownersh
   const reopened = createBrowserContentOpportunityRepository({ getStorage: () => localStorage });
   assert.equal((await reopened.get(record.opportunityId)).opportunityId, record.opportunityId);
   await assert.rejects(() => reopened.upsert({ ...record, workspaceId: "other-workspace" }), /another workspace/);
+});
+
+test("the browser interpretation write cannot undo a same-tick source privacy change", async () => {
+  const items = new Map();
+  const signals = createBrowserContentSignalRepository({
+    getStorage: () => ({ getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value) }),
+  });
+  const expected = signal();
+  await signals.upsert(expected);
+  await signals.upsert({ ...expected, privacyClassification: "restricted" });
+  assert.equal(await signals.markInterpretedIfCurrent(expected, NOW), false);
+  const current = await signals.get(expected.signalId);
+  assert.equal(current.privacyClassification, "restricted");
+  assert.equal(current.status, "new");
+  assert.equal(await signals.markInterpretedIfCurrent(current, NOW), true);
+  assert.equal((await signals.get(expected.signalId)).status, "interpreted");
+  assert.equal((await signals.get(expected.signalId)).privacyClassification, "restricted");
 });

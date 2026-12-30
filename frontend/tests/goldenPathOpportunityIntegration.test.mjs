@@ -30,6 +30,14 @@ test("Plan is a real shared-shell route with persisted angle and Something else 
   assert.match(plan, /Not worth posting/);
 });
 
+test("a scoped Plan link has no default selection when its opportunity is missing", () => {
+  const plan = read("components/PlanWorkspace.js");
+  assert.match(plan, /requestedOpportunity = useSearchParams\(\)\.get\("opportunity"\)/);
+  assert.match(plan, /requestedOpportunity\s*\? opportunities\.find\(\(entry\) => entry\.key === requestedOpportunity\)\s*\|\| opportunities\.find\(\(entry\) => entry\.opportunity\.opportunityId === requestedOpportunity\)\s*: opportunities\.find/);
+  assert.match(plan, /requestedOpportunity && !loading && !activeEntry[\s\S]*href="\/plan">All opportunities/);
+  assert.match(plan, /url\.searchParams\.set\("opportunity", key\);\s*window\.history\.replaceState/);
+});
+
 test("opportunity inference is task-scoped, minimized, and privacy checked server-side", () => {
   const route = read("app/api/intelligence/opportunity/route.js");
   const task = read("lib/inference/inferenceTasks.mjs");

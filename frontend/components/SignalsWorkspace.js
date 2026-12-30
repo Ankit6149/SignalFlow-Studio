@@ -249,6 +249,7 @@ export default function SignalsWorkspace() {
   const nextActionRef = useRef(null);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
+  const editHeadlineRef = useRef(null);
   const thoughtInputRef = useRef(null);
 
   const application = useMemo(() => createBrowserContentSignalApplication({
@@ -365,6 +366,13 @@ export default function SignalsWorkspace() {
       nextActionRef.current?.focus();
     }
   }, [notice]);
+
+  useEffect(() => {
+    if (!editingId) return;
+    const headline = editHeadlineRef.current;
+    headline?.focus({ preventScroll: true });
+    headline?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [editingId]);
 
   function setLibraryFilter(key, value) {
     setLibraryFilters((current) => ({ ...current, [key]: value }));
@@ -487,6 +495,12 @@ export default function SignalsWorkspace() {
     });
   }
 
+  function finishEdit(signalId) {
+    setEditingId(null);
+    setEditDraft(null);
+    setFocusSignalId(signalId);
+  }
+
   async function saveEdit(signalId) {
     if (!editDraft?.headline?.trim()) {
       setMessage({ type: "error", text: "A signal needs a headline." });
@@ -505,8 +519,7 @@ export default function SignalsWorkspace() {
     );
     if (!saved) return;
     if (notice?.signalId === signalId) setNotice(null);
-    setEditingId(null);
-    setEditDraft(null);
+    finishEdit(signalId);
   }
 
   async function snooze24Hours(signalId) {
@@ -638,7 +651,7 @@ export default function SignalsWorkspace() {
 
                     {isEditing ? (
                       <div className={styles.editForm}>
-                        <label><span>Headline</span><input value={editDraft.headline} onChange={(event) => setEditDraft((previous) => ({ ...previous, headline: event.target.value }))} maxLength={240} /></label>
+                        <label><span>Headline</span><input ref={editHeadlineRef} value={editDraft.headline} onChange={(event) => setEditDraft((previous) => ({ ...previous, headline: event.target.value }))} maxLength={240} /></label>
                         <label><span>Context</span><textarea value={editDraft.summary} onChange={(event) => setEditDraft((previous) => ({ ...previous, summary: event.target.value }))} rows={5} maxLength={12000} /></label>
                         <div className={styles.fieldGrid}>
                           <label><span>Project</span><input value={editDraft.projectId} onChange={(event) => setEditDraft((previous) => ({ ...previous, projectId: event.target.value }))} maxLength={240} /></label>
@@ -648,7 +661,7 @@ export default function SignalsWorkspace() {
                         <label><span>Boundary note</span><textarea value={editDraft.boundaryNote} onChange={(event) => setEditDraft((previous) => ({ ...previous, boundaryNote: event.target.value }))} rows={2} maxLength={4000} /></label>
                         <div className={styles.editActions}>
                           <button type="button" onClick={() => saveEdit(signal.signalId)} disabled={busy}>Save changes</button>
-                          <button type="button" className={styles.quietButton} onClick={() => { setEditingId(null); setEditDraft(null); }} disabled={busy}>Cancel</button>
+                          <button type="button" className={styles.quietButton} onClick={() => finishEdit(signal.signalId)} disabled={busy}>Cancel</button>
                         </div>
                       </div>
                     ) : (

@@ -655,6 +655,49 @@ test("retrying the exact recorded approval reuses it after a failed status write
   assert.equal((await reviewRepository.list()).filter((item) => item.kind === "PlatformVariantApproval").length, 1);
 });
 
+test("a superseded narrative plan cannot receive a new approval for its old draft", async () => {
+  const { application, planningRepository, reviewRepository, revision } = await fixture({ decisionStatusRecovery: "hosted" });
+  const { platformVariantId, platformVariantRevisionId, narrativeStrategyId } = revision;
+  const shown = await application.reviewCurrentVariant(platformVariantId);
+  const strategy = await planningRepository.get(narrativeStrategyId);
+  await planningRepository.upsert({ ...strategy, status: "superseded" });
+
+  await assert.rejects(application.approveRevision(platformVariantId, platformVariantRevisionId, {
+    expectedCurrentRevisionId: platformVariantRevisionId,
+    expectedReviewId: shown.platformVariantReviewId,
+  }), { code: "stale_planning_contract" });
+  const bundle = await application.getReviewBundle(platformVariantId);
+  assert.equal(bundle.planningCurrent, false);
+  assert.equal(bundle.approvalValid, false);
+  assert.equal((await reviewRepository.list()).some(({ kind }) => kind === "PlatformVariantApproval"), false);
+});
+
+test("a supersession during approval hides current approval in Plan and Today while retaining the exact judgment", async () => {
+  const { application, planningRepository, reviewRepository, revision } = await fixture({
+    decisionStatusRecovery: "hosted",
+    async beforeApprovalStatusWrite() {
+      const strategy = await planningRepository.get(revision.narrativeStrategyId);
+      await planningRepository.upsert({ ...strategy, status: "superseded" });
+    },
+  });
+  const { platformVariantId, platformVariantRevisionId } = revision;
+  const shown = await application.reviewCurrentVariant(platformVariantId);
+  await assert.rejects(application.approveRevision(platformVariantId, platformVariantRevisionId, {
+    expectedCurrentRevisionId: platformVariantRevisionId,
+    expectedReviewId: shown.platformVariantReviewId,
+  }), { code: "stale_planning_contract" });
+  const bundle = await application.getReviewBundle(platformVariantId);
+  assert.equal(bundle.decision.platformVariantReviewId, shown.platformVariantReviewId);
+  assert.equal(bundle.planningCurrent, false);
+  assert.equal(bundle.approvalValid, false);
+  const [history] = await application.getRevisionHistory(platformVariantId);
+  assert.equal(history.approvalValid, false);
+  assert.equal(projectOwnerComingUp({
+    planningRecords: await planningRepository.list(),
+    reviewRecords: await reviewRepository.list(),
+  }).length, 0);
+});
+
 test("replaying a recorded exact approval cannot undo a later rejection", async () => {
   const { application, planningRepository, reviewRepository, revision } = await fixture();
   const { platformVariantId, platformVariantRevisionId } = revision;

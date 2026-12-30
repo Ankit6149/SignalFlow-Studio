@@ -78,6 +78,8 @@ function statusFor(error) {
   if ([
     "stale_revision_context",
     "stale_generation_context",
+    "stale_generation_source",
+    "generation_in_progress",
     "stale_review_context",
     "stale_decision_context",
     "stale_planning_contract",
@@ -88,6 +90,7 @@ function statusFor(error) {
     "preview_receipt_expired",
     "preview_receipt_identity_mismatch",
   ].includes(code)) return 409;
+  if (code === "inference_privacy_route_denied") return 403;
   if (["platform_review_invalid_request", "platform_variant_omitted", "revision_already_current", "preview_receipt_invalid"].includes(code)) return 400;
   if (["voice_profile_required"].includes(code)) return 409;
   if (["preview_receipt_secret_unconfigured"].includes(code)) return 503;
@@ -317,7 +320,7 @@ export async function POST(request) {
 
     if (action === "generate_ready") {
       const contentPieceId = opaque(body.contentPieceId, "contentPieceId");
-      const result = await apps.generationApplication.generateReadyVariants(contentPieceId);
+      const result = await apps.generationApplication.generateReadyVariants(contentPieceId, { resumeInterrupted: true });
       const reviewPreparation = await apps.preparationReviewApplication.ensureContentPieceReviewed(contentPieceId);
       return json({
         ok: true,

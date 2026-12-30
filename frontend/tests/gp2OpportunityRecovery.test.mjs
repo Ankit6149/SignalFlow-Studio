@@ -57,6 +57,8 @@ test("recovery application requeues only the bounded allowlist in the owner work
     "inference_route_unavailable",
     "vercel_gateway_http_401",
     "vercel_gateway_http_403",
+    "provider_invalid_credentials",
+    "provider_authorization_failed",
   ]);
 });
 

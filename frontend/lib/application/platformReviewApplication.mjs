@@ -348,6 +348,24 @@ export function createPlatformReviewApplication({
     return saveEditedChild(variant, nextRevision);
   }
 
+  function planningMatches(revision, strategy) {
+    return strategy.status === STRATEGY_STATUSES.APPROVED
+      && revision.narrativeStrategyId === strategy.narrativeStrategyId
+      && revision.strategyRevision === strategy.strategyRevision;
+  }
+
+  function assertApprovalPlan(revision, strategy) {
+    if (planningMatches(revision, strategy)) return;
+    const error = new Error("The draft belongs to a plan that is no longer approved. Open the current plan before approving it.");
+    error.code = "stale_planning_contract";
+    throw error;
+  }
+
+  async function confirmApprovalPlan(revision) {
+    const strategy = await planningRecord(revision.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
+    assertApprovalPlan(revision, strategy);
+  }
+
   async function confirmSavedCurrentDecision(approval) {
     const { platformVariantId, platformVariantRevisionId: revisionId } = approval;
     const current = await contextForRevision(platformVariantId, revisionId, { expectedCurrentRevisionId: revisionId });
@@ -361,6 +379,7 @@ export function createPlatformReviewApplication({
     }
     const variant = await requireVariant(platformVariantId);
     assertExpectedCurrent(variant, revisionId);
+    if (approval.decision === APPROVAL_DECISIONS.APPROVED) await confirmApprovalPlan(current.revision);
     return current.strategy.status === STRATEGY_STATUSES.APPROVED && canReflectCurrentVariantDecision(variant, approval);
   }
 
@@ -369,6 +388,7 @@ export function createPlatformReviewApplication({
     const records = await reviewRecords();
     const { review } = reviewStateForRevision(records, revisionId);
     if (decision === APPROVAL_DECISIONS.APPROVED) {
+      assertApprovalPlan(context.revision, context.strategy);
       if (expectedReviewId !== undefined) assertExpectedReview(review, required(expectedReviewId, "expectedReviewId"));
       if (!review) {
         const error = new Error("Run the evidence and authenticity checks on this exact revision before approving it.");
@@ -433,6 +453,7 @@ export function createPlatformReviewApplication({
         const currentVariant = await requireVariant(context.variant.platformVariantId);
         assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
       }
+      if (decision === APPROVAL_DECISIONS.APPROVED) await confirmApprovalPlan(context.revision);
       if (deduplicateAtWrite) {
         const result = await reviews.upsertExactApproval(approvalRecord);
         persisted = result.approval;
@@ -472,6 +493,7 @@ export function createPlatformReviewApplication({
         if (expectedReviewId !== undefined) assertExpectedReview(await latestReviewForRevision(revisionId), persisted.platformVariantReviewId);
         await assertCurrentDecision(revisionId, persisted.platformVariantApprovalId);
       }
+      if (decision === APPROVAL_DECISIONS.APPROVED) await confirmApprovalPlan(context.revision);
       return persisted;
     } catch (error) {
       if (derivedMemory?.narrativeMemoryId && derivedMemory.platformVariantApprovalId === persisted.platformVariantApprovalId) {
@@ -551,10 +573,11 @@ export function createPlatformReviewApplication({
     const decision = decisionForRevision(records, revision.platformVariantRevisionId);
     const currentStrategy = await planningRecord(variant.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
     const isCurrent = variant.currentRevisionId === revision.platformVariantRevisionId;
+    const planningCurrent = planningMatches(revision, currentStrategy);
     const approvalValid = Boolean(decision?.decision === APPROVAL_DECISIONS.APPROVED
       && review
       && decision.platformVariantReviewId === review.platformVariantReviewId
-      && (!isCurrent || decisionStatusRecovery !== "hosted" || canReflectCurrentVariantDecision(variant, decision))
+      && (!isCurrent || (planningCurrent && (decisionStatusRecovery !== "hosted" || canReflectCurrentVariantDecision(variant, decision))))
       && reviewAllowsApproval(review));
     return {
       variant,
@@ -563,7 +586,7 @@ export function createPlatformReviewApplication({
       decision,
       approvalValid,
       isCurrent,
-      planningCurrent: revision.strategyRevision === currentStrategy.strategyRevision,
+      planningCurrent,
     };
   }
 
@@ -584,15 +607,18 @@ export function createPlatformReviewApplication({
     return history.map((revision) => {
       const { review } = reviewStateForRevision(records, revision.platformVariantRevisionId);
       const decision = decisionForRevision(records, revision.platformVariantRevisionId);
+      const isCurrent = variant.currentRevisionId === revision.platformVariantRevisionId;
+      const planningCurrent = planningMatches(revision, currentStrategy);
       return {
         revision,
         review,
         decision,
-        isCurrent: variant.currentRevisionId === revision.platformVariantRevisionId,
-        planningCurrent: revision.strategyRevision === currentStrategy.strategyRevision,
+        isCurrent,
+        planningCurrent,
         approvalValid: Boolean(decision?.decision === APPROVAL_DECISIONS.APPROVED
           && review
           && decision.platformVariantReviewId === review.platformVariantReviewId
+          && (!isCurrent || planningCurrent)
           && reviewAllowsApproval(review)),
       };
     });

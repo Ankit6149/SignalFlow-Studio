@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserPlanOpportunityApplication } from "../lib/application/browserPlanOpportunityApplication.mjs";
 import CampaignPlanPanel from "./CampaignPlanPanel";
@@ -25,8 +26,10 @@ function originLabel(origin) {
 }
 
 export default function PlanWorkspace() {
+  const requestedOpportunity = useSearchParams().get("opportunity");
   const [opportunities, setOpportunities] = useState([]);
   const [activeKey, setActiveKey] = useState("");
+  const [loading, setLoading] = useState(true);
   const [hostedState, setHostedState] = useState({ status: "ready", code: null });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -40,22 +43,12 @@ export default function PlanWorkspace() {
   const reload = useCallback(async () => {
     try {
       const result = await application.listRankedOpportunities({ includeRejected: true });
-      const next = result.entries;
-      setOpportunities(next);
+      setOpportunities(result.entries);
       setHostedState(result.hostedState);
-      const requested = typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("opportunity")
-        : "";
-      setActiveKey((current) => {
-        if (requested) {
-          const matched = next.find((entry) => entry.key === requested || entry.opportunity.opportunityId === requested);
-          if (matched) return matched.key;
-        }
-        if (current && next.some((entry) => entry.key === current)) return current;
-        return next.find((entry) => entry.opportunity.status !== "rejected")?.key || next[0]?.key || "";
-      });
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "SignalFlow could not load the opportunity plan." });
+    } finally {
+      setLoading(false);
     }
   }, [application]);
 
@@ -64,13 +57,35 @@ export default function PlanWorkspace() {
   }, [reload]);
 
   const hostedLocked = hostedState.status === "unavailable" && hostedState.code === "owner_session_required";
-  const activeEntry = opportunities.find((entry) => entry.key === activeKey) || null;
+  const activeEntry = requestedOpportunity
+    ? opportunities.find((entry) => entry.key === requestedOpportunity)
+      || opportunities.find((entry) => entry.opportunity.opportunityId === requestedOpportunity)
+    : opportunities.find((entry) => entry.key === activeKey)
+      || opportunities.find((entry) => entry.opportunity.status !== "rejected")
+      || opportunities[0];
   const active = activeEntry?.opportunity || null;
   const selectedAngle = active
     ? active.selectedAngleId === "custom"
       ? active.customAngle
       : active.candidateAngles.find((angle) => angle.angleId === active.selectedAngleId) || null
     : null;
+  const unavailableOpportunity = requestedOpportunity && !loading && !activeEntry ? (
+    <section className={styles.empty}>
+      <h2>This opportunity isn&apos;t available.</h2>
+      <p role="status">The link may be out of date, or the opportunity may be unavailable in this browser.</p>
+      <Link href="/plan">All opportunities</Link>
+    </section>
+  ) : null;
+
+  function selectOpportunity(key) {
+    if (requestedOpportunity) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("opportunity", key);
+      window.history.replaceState(null, "", url);
+    } else {
+      setActiveKey(key);
+    }
+  }
 
   async function run(action, successText = "") {
     setBusy(true);
@@ -140,7 +155,8 @@ export default function PlanWorkspace() {
 
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
 
-        {!opportunities.length ? (
+        {loading && <p className={styles.message} role="status">Loading opportunities…</p>}
+        {!loading && (!opportunities.length ? unavailableOpportunity || (
           <section className={styles.empty}>
             <span>{hostedLocked ? "Locked" : "No opportunities yet"}</span>
             <h2>{hostedLocked ? "Unlock above to see work from your connected sources." : "SignalFlow is waiting for something worth your judgment."}</h2>
@@ -158,9 +174,9 @@ export default function PlanWorkspace() {
                     <button
                       key={entry.key}
                       type="button"
-                      className={`${styles.inboxItem} ${entry.key === activeKey ? styles.inboxItemActive : ""}`}
-                      onClick={() => setActiveKey(entry.key)}
-                      aria-current={entry.key === activeKey ? "true" : undefined}
+                      className={`${styles.inboxItem} ${entry.key === activeEntry?.key ? styles.inboxItemActive : ""}`}
+                      onClick={() => selectOpportunity(entry.key)}
+                      aria-current={entry.key === activeEntry?.key ? "true" : undefined}
                     >
                       <span className={styles.inboxScore}>{formatScore(item.score)}</span>
                       <span>
@@ -174,7 +190,7 @@ export default function PlanWorkspace() {
               </div>
             </aside>
 
-            {active && activeEntry && (
+            {unavailableOpportunity || (active && activeEntry && (
               <div className={styles.detail}>
                 <section className={styles.opportunityHero}>
                   <div className={styles.heroMeta}>
@@ -284,9 +300,9 @@ export default function PlanWorkspace() {
                   </div>
                 </footer>
               </div>
-            )}
+            ))}
           </div>
-        )}
+        ))}
       </div>
     </WorkspaceShell>
   );

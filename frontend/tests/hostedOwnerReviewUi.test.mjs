@@ -380,7 +380,7 @@ test("hosted exact review exposes bounded natural-language change requests on th
 
   assert.match(route, /requireOwnerAccess/);
   assert.match(route, /expectedCurrentRevisionId/);
-  assert.match(route, /apps\.changeApplication\.requestChange\(platformVariantId, changeRequest\)/);
+  assert.match(route, /apps\.changeApplication\.requestChange\(platformVariantId, changeRequest, \{ expectedCurrentRevisionId \}\)/);
   assert.doesNotMatch(revision, /publishNow|autoPublish|approveCurrentVariant/);
 });
 

@@ -6,7 +6,7 @@ SignalFlow Studio is evolving into a **content operating system for people who w
 
 SignalFlow Studio is a review-first content preparation tool for developers and independent creators. Its accepted owner workflow turns a manual thought, lesson, or release note into evidence-backed LinkedIn and X drafts, then lets you approve the exact revision and copy it for manual publication.
 
-- **Try the workflow:** [accepted GP1 loop](#try-the-accepted-gp1-loop-about-3-minutes) (requires an unlocked owner session and a configured model route).
+- **Try the workflow:** [browser-local GP1 loop](#try-the-browser-local-gp1-loop-about-3-minutes) (requires an unlocked owner session and a configured model route).
 - **Product website:** [signal-flow-studio.vercel.app](https://signal-flow-studio.vercel.app/) — development project; public access and production publishing are not implied.
 - **Implementation scope:** [current implemented foundation](#current-implemented-foundation).
 - **Demo and launch evidence:** [launch kit](docs/LAUNCH_KIT.md).
@@ -561,7 +561,7 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-Then run the 3-minute first-Signal demo under "Try the accepted GP1 loop" above. The running app can also be installed as a PWA from the browser; it opens on Today for review.
+Then follow the [browser-local GP1 quickstart](#try-the-browser-local-gp1-loop-about-3-minutes). You can install the running app as a PWA from the browser and open it on Today for review.
 
 Copy `frontend/.env.example` to `frontend/.env.local` and configure the chosen provider. Never commit credentials or prefix server secrets with `NEXT_PUBLIC_`.
 

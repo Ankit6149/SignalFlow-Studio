@@ -5,7 +5,7 @@ import { acceptProjectContextSynthesis } from "../ai/projectContextSynthesis.mjs
 import { normalizePlatformVariantDraft } from "../ai/platformVariantWriting.mjs";
 import { acceptPlatformRevisionRequest } from "../ai/platformVariantRevisionRequest.mjs";
 import { normalizeCriticResult } from "../domain/platformVariantReviews.mjs";
-import { INFERENCE_TASK_TYPES, normalizeInferenceTask } from "../inference/inferenceTasks.mjs";
+import { assertRemoteInferenceAllowed, INFERENCE_TASK_TYPES, normalizeInferenceTask } from "../inference/inferenceTasks.mjs";
 
 function normalizedOrigin(value) {
   const url = new URL(String(value || ""));
@@ -49,6 +49,7 @@ export function createServerProjectContextInferenceAdapter({
       if (task.taskType !== INFERENCE_TASK_TYPES.PROJECT_CONTEXT_SYNTHESIS) {
         throw new TypeError("This server inference adapter only supports project_context_synthesis.");
       }
+      assertRemoteInferenceAllowed(task.dataClassification);
       const response = await fetchImpl(new URL("/api/intelligence/project-context", base), {
         method: "POST",
         headers: requestHeaders(ownerKey),
@@ -85,6 +86,7 @@ export function createServerOpportunityInferenceAdapter({
       if (task.taskType !== INFERENCE_TASK_TYPES.OPPORTUNITY_EVALUATION) {
         throw new TypeError("This server inference adapter only supports opportunity_evaluation.");
       }
+      assertRemoteInferenceAllowed(task.dataClassification);
       const response = await fetchImpl(new URL("/api/intelligence/opportunity", base), {
         method: "POST",
         headers: requestHeaders(ownerKey),
@@ -121,6 +123,7 @@ export function createServerNarrativeStrategyInferenceAdapter({
       if (task.taskType !== INFERENCE_TASK_TYPES.NARRATIVE_STRATEGY) {
         throw new TypeError("This server inference adapter only supports narrative_strategy.");
       }
+      assertRemoteInferenceAllowed(task.dataClassification);
       const response = await fetchImpl(new URL("/api/intelligence/strategy", base), {
         method: "POST",
         headers: requestHeaders(ownerKey),
@@ -191,6 +194,7 @@ export function createServerPlatformWorkflowInferenceAdapter({
       const task = normalizeInferenceTask(taskInput);
       const route = PLATFORM_WORKFLOW_ROUTES[task.taskType];
       if (!route) throw new TypeError(`This server inference adapter does not support ${task.taskType}.`);
+      assertRemoteInferenceAllowed(task.dataClassification);
       const response = await fetchImpl(new URL(route.endpoint, base), {
         method: "POST",
         headers: requestHeaders(ownerKey),

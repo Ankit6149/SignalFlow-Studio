@@ -30,7 +30,7 @@ function safeList(values, maxItems, maxLength) {
     : [];
 }
 
-function safeProjectContext(input = null) {
+export function safeProjectContext(input = null) {
   if (!input) return null;
   if (typeof input !== "object" || Array.isArray(input)) throw new TypeError("Opportunity project context must be an object.");
   return {

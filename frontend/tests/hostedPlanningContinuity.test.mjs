@@ -226,6 +226,32 @@ test("matching hosted explicit Voice avoids needless profile version churn", asy
   assert.equal(saves, 0);
 });
 
+test("another browser builds with the saved workspace Voice without importing a local profile", async () => {
+  const hostedProfile = await savedIdentity();
+  const entry = { origin: "hosted", opportunity: { opportunityId: "shared-opportunity", selectedAngleId: "angle-1" } };
+  for (const localProfile of [{}, { ...hostedProfile, voice: { writingPrinciples: ["Old local preference"] } }]) {
+    const calls = [];
+    const application = createBrowserPlanOpportunityApplication({
+      getStorage: () => null,
+      localApplication: {},
+      hostedClient: {},
+      identityApplication: { async getMinimalProfile() { return localProfile; } },
+      hostedIdentityClient: {
+        async getMinimalProfile() {
+          calls.push("read workspace Voice");
+          return { profile: hostedProfile };
+        },
+        async saveMinimalProfile() { assert.fail("Never replace existing workspace Voice implicitly."); },
+      },
+      hostedPlanningClient: {
+        async buildStrategy(opportunityId) { calls.push(opportunityId); return { opportunityId }; },
+      },
+    });
+    assert.deepEqual(await application.buildHostedPlan(entry), { opportunityId: "shared-opportunity" });
+    assert.deepEqual(calls, ["read workspace Voice", "shared-opportunity"]);
+  }
+});
+
 test("hosted planning APIs remain owner-only, JSON-bounded and exact-revision safe", () => {
   const identityRoute = read("../app/api/identity/route.js");
   const planningRoute = read("../app/api/planning/route.js");

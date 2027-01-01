@@ -10,8 +10,8 @@ const planApp = fs.readFileSync(path.join(here, "../lib/application/browserPlanO
 
 test("Plan surfaces connected-source Opportunities through the shared editorial inbox", () => {
   assert.match(plan, /createBrowserPlanOpportunityApplication/);
-  assert.match(plan, /Connected source/);
-  assert.match(plan, /Created here/);
+  assert.match(plan, /"Workspace"/);
+  assert.match(plan, /"This browser"/);
   assert.doesNotMatch(plan, /createBrowserContentOpportunityApplication/);
 });
 

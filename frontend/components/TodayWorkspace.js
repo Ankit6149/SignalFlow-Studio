@@ -39,7 +39,7 @@ function originLabel(item) {
 }
 
 function sourceLabel(item) {
-  return item.origin === "hosted" ? "Connected source" : "Created here";
+  return item.origin === "hosted" ? "Workspace" : "This browser";
 }
 
 function hostedUnavailableText(error) {

@@ -32,7 +32,7 @@ test("Plan warns in plain words when connected ideas cannot load", async () => {
 test("origin labels read as plain English everywhere they appear", async () => {
   for (const path of ["../components/PlanWorkspace.js", "../components/TodayWorkspace.js", "../components/TodayOpportunityQueue.js"]) {
     const text = await source(path);
-    assert.match(text, /"Connected source" : "Created here"/, path);
+    assert.match(text, /"Workspace" : "This browser"/, path);
     assert.doesNotMatch(text, /"Direct create"/, path);
   }
 });

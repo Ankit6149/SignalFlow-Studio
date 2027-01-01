@@ -1,3 +1,4 @@
+import { createContentSignalApplication } from "../application/contentSignalApplication.mjs";
 import { createSystemClock, createSystemIdService } from "../domain/ports.mjs";
 import { resolveOwnerWorkspaceId } from "./githubConnectionDependencies.mjs";
 import { createHostedOpportunityCore } from "./hostedOpportunityCore.mjs";
@@ -21,6 +22,9 @@ export function createProductionHostedOpportunityApplications({
 
   return Object.freeze({
     workspaceId,
+    signalApplication: createContentSignalApplication({
+      workspaceId, clock, idService, actorRef: "owner", contentSignalRepository: core.contentSignalRepository,
+    }),
     opportunityApplication: core.opportunityApplication,
     continuationApplication: core.continuationApplication,
   });

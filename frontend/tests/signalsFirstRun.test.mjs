@@ -41,6 +41,13 @@ test("editing thought details moves focus into the editor and restores it on sav
   assert.match(component, /onClick=\{\(\) => finishEdit\(signal\.signalId\)\} disabled=\{busy\}>Cancel/);
 });
 
+test("opening a workspace Plan rechecks Capture edits made while evaluation was pending", () => {
+  const update = component.slice(component.indexOf("function updateForm"), component.indexOf("async function loadShared"));
+  const action = component.slice(component.indexOf("async function openShared"), component.indexOf("function useExampleSignal"));
+  assert.match(update, /captureEdits\.current \+= 1/);
+  assert.match(action, /const startedAtEdit = captureEdits\.current;[\s\S]*await .*\.evaluateSignal\(signalId\)[\s\S]*if \(captureEdits\.current !== startedAtEdit\) \{\s*setMessage\(unsavedMessage\);\s*return;\s*\}[\s\S]*window\.location\.assign/);
+});
+
 test("draft requirements are visible and optional details stay collapsed", () => {
   assert.match(component, /Drafting requires owner access and a configured model/);
   assert.match(component, /<details className=\{styles\.options\}>\s*<summary>Privacy and optional details/);

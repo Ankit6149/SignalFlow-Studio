@@ -6,7 +6,9 @@ import { createBrowserContentSignalApplication } from "../lib/application/browse
 import { createBrowserContentOpportunityApplication } from "../lib/application/browserContentOpportunityApplication.mjs";
 import { createBrowserGoldenPathAutopilotApplication } from "../lib/application/browserGoldenPathAutopilotApplication.mjs";
 import { createBrowserTodayDecisionApplication, indexSignalDraftActions } from "../lib/application/browserTodayDecisionApplication.mjs";
-import { CONTENT_SIGNAL_KINDS } from "../lib/domain/contentSignals.mjs";
+import { createBrowserHostedSignalClient } from "../lib/infrastructure/browserHostedSignalClient.mjs";
+import { createBrowserHostedContentOpportunityClient } from "../lib/infrastructure/browserHostedContentOpportunityClient.mjs";
+import { CONTENT_SIGNAL_KINDS, canSaveHostedSignal } from "../lib/domain/contentSignals.mjs";
 import { assertRemoteInferenceAllowed } from "../lib/inference/inferenceTasks.mjs";
 import styles from "./SignalsWorkspace.module.css";
 import WorkspaceShell from "./WorkspaceShell";
@@ -234,6 +236,9 @@ function SignalProvenanceDetails({ signal }) {
 
 export default function SignalsWorkspace() {
   const [form, setForm] = useState(defaultForm);
+  const captureEdits = useRef(0);
+  const hosted = useMemo(() => createBrowserHostedSignalClient(), []);
+  const [shared, setShared] = useState(null);
   const [signals, setSignals] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [reviewInbox, setReviewInbox] = useState(null);
@@ -379,7 +384,48 @@ export default function SignalsWorkspace() {
   }
 
   function updateForm(key, value) {
+    captureEdits.current += 1;
     setForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  async function loadShared() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setShared(await hosted.listSignals());
+    } catch (error) {
+      setShared(null);
+      setMessage({ type: "error", text: error.message, unlock: error.status === 401 });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openShared(signalId) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const unsavedMessage = { type: "error", text: "Save or clear your unsaved changes before leaving for Plan." };
+      if (form.thought.trim() || form.projectId.trim() || form.boundaryNote.trim() || form.occurredAt || editingId) {
+        setMessage(unsavedMessage);
+        return;
+      }
+      const startedAtEdit = captureEdits.current;
+      const opportunity = await createBrowserHostedContentOpportunityClient().evaluateSignal(signalId);
+      if (opportunity.recommendation !== "post" || ["snoozed", "rejected", "expired"].includes(opportunity.status)) {
+        setMessage({ type: "success", text: `Saved for later. ${opportunity.whyNow}` });
+        return;
+      }
+      if (captureEdits.current !== startedAtEdit) {
+        setMessage(unsavedMessage);
+        return;
+      }
+      window.location.assign(`/plan?opportunity=${encodeURIComponent("hosted:" + opportunity.opportunityId)}`);
+    } catch (error) {
+      setMessage({ type: "error", text: error.message, unlock: error.status === 401 });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function useExampleSignal() {
@@ -399,7 +445,7 @@ export default function SignalsWorkspace() {
     setBusy(true);
     setMessage(null);
     try {
-      const saved = await application.createManualSignal({
+      const input = {
         headline: firstLineHeadline(thought),
         summary: thought,
         projectId: form.projectId.trim() || null,
@@ -407,14 +453,25 @@ export default function SignalsWorkspace() {
         privacyClassification: form.privacyClassification,
         occurredAt: toIso(form.occurredAt),
         boundaryNote: form.boundaryNote.trim() || null,
-      });
-      setForm(defaultForm());
+      };
+      if (event.nativeEvent.submitter?.value === "hosted") {
+        const saved = await hosted.createManualSignal(input);
+        setForm(current => current === form ? defaultForm() : current);
+        setMessage({ type: "success", text: "Saved to your workspace. Open in Plan to find an angle or return to your drafts." });
+        setShared(current => [saved, ...(current || [])]);
+        const all = await hosted.listSignals().catch(() => null);
+        if (all) setShared(all);
+        else setMessage({ type: "success", text: "Thought saved. Refresh the workspace to see the full list." });
+        return;
+      }
+      const saved = await application.createManualSignal(input);
+      setForm(current => current === form ? defaultForm() : current);
       setLibraryFilters(DEFAULT_LIBRARY_FILTERS);
       setNotice({ signalId: saved.signalId, text: "Saved in this browser." });
       setFocusSignalId(saved.signalId);
       await reload();
     } catch (error) {
-      setMessage({ type: "error", text: error?.message || "The signal could not be saved." });
+      setMessage({ type: "error", unlock: error.status === 401, text: error?.message || "The signal could not be saved." });
     } finally {
       setBusy(false);
     }
@@ -541,6 +598,16 @@ export default function SignalsWorkspace() {
           </div>
         )}
 
+        {message?.unlock && (
+          <OwnerSessionUnlockPanel
+            knownLocked
+            title="Unlock your workspace"
+            hint="Your unsaved thought stays in this form."
+            description="Unlock, then retry the workspace action."
+            onUnlocked={() => setMessage({ type: "success", text: "Workspace unlocked. Retry your action." })}
+          />
+        )}
+
         <section className={styles.captureCard} aria-label="Capture a thought">
           <form onSubmit={submitSignal} className={styles.form}>
             <div className={styles.cardHeading}>
@@ -566,8 +633,33 @@ export default function SignalsWorkspace() {
             <div className={styles.formFooter}>
               <button type="submit" disabled={busy}>Save thought</button>
               <span>Saved in this browser. Drafting requires owner access and a configured model.</span>
+              {canSaveHostedSignal(form.privacyClassification) && <>
+                <button type="submit" value="hosted" disabled={busy}>Save to workspace</button>
+                <span>Available on your other devices. This saves a new thought without running a model.</span>
+              </>}
             </div>
           </form>
+        </section>
+
+        <section className={styles.librarySection} aria-labelledby="shared-thoughts">
+          <div className={styles.libraryHeader}>
+            <h2 id="shared-thoughts">Workspace thoughts</h2>
+            <button className={styles.quietButton} type="button" disabled={busy} onClick={loadShared}>
+              {shared ? "Refresh workspace" : "Load workspace"}
+            </button>
+          </div>
+          {shared?.length === 0 && <p>No workspace thoughts yet.</p>}
+          {shared?.length > 0 && <div className={styles.signalList}>
+            {shared.map(signal => (
+              <article key={signal.signalId} className={styles.signalCard}>
+                <p className={styles.thoughtContext}>{signal.summary || signal.headline}</p>
+                <div className={styles.signalActions}>
+                  <button type="button" disabled={busy} onClick={() => openShared(signal.signalId)}>Open in Plan</button>
+                  <span>Uses the workspace model if this thought has no saved evaluation.</span>
+                </div>
+              </article>
+            ))}
+          </div>}
         </section>
 
         <section className={styles.librarySection} aria-labelledby="saved-signals-title">

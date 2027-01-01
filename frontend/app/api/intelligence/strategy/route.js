@@ -46,6 +46,10 @@ export async function POST(request) {
       return json({ ok: false, code: "inference_privacy_mismatch", error: "Narrative strategy classification must match the persisted source Signal classification." }, 400);
     }
 
+    if (input.projectContext && !task.inputRefs.includes(input.projectContext.projectContextSnapshotId)) {
+      return json({ ok: false, code: "inference_provenance_mismatch", error: "Strategy task must reference its pinned project context." }, 400);
+    }
+
     const requestedProvider = String(body?.provider || "").trim().toLowerCase();
     const selected = await selectOperationalHostedInferenceProvider({
       requestedProvider,

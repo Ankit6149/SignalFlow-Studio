@@ -1,3 +1,5 @@
+import { safeProjectContext } from "./opportunityEvaluation.mjs";
+import { mostRestrictivePrivacyClassification } from "../inference/inferenceTasks.mjs";
 import { normalizeStrategyProposal } from "../domain/contentPlanning.mjs";
 
 function safeRecord(value) {
@@ -35,17 +37,43 @@ export function normalizeStrategyTaskInput(input = {}) {
   if (!safeRecord(opportunity.selectedAngle).summary) throw new TypeError("Narrative strategy requires the selected opportunity angle.");
   if (!identityContext.identityContextSnapshotId || !identityContext.workspaceId) throw new TypeError("Narrative strategy requires an Identity Context Snapshot with workspace ownership.");
   if (!dataClassification) throw new TypeError("Narrative strategy requires the source data classification.");
-  return { opportunity, identityContext, dataClassification };
+  const projectContext = safeProjectContext(input.projectContext);
+  if (projectContext || opportunity.projectContextSnapshotId) {
+    if (!projectContext?.projectContextSnapshotId
+      || projectContext.projectContextSnapshotId !== opportunity.projectContextSnapshotId
+      || projectContext.workspaceId !== identityContext.workspaceId
+      || !projectContext.projectId || projectContext.projectId !== opportunity.projectId
+      || !projectContext.fingerprint || !Number.isInteger(projectContext.version) || projectContext.version < 1) {
+      throw new TypeError("Narrative strategy requires the exact pinned project context.");
+    }
+    if (!projectContext.privacyClass || mostRestrictivePrivacyClassification(dataClassification, projectContext.privacyClass) !== dataClassification) {
+      throw new TypeError("Narrative strategy classification must cover its project context.");
+    }
+  }
+  return { opportunity, identityContext, projectContext, dataClassification };
 }
 
 export function buildNarrativeStrategyPrompt(input = {}) {
-  const { opportunity, identityContext } = normalizeStrategyTaskInput(input);
+  const { opportunity, identityContext, projectContext } = normalizeStrategyTaskInput(input);
+  const evidence = projectContext ? `
+PINNED PROJECT EVIDENCE:
+${JSON.stringify({
+    audiences: projectContext.audiences,
+    terminology: projectContext.terminology,
+    maturityStage: projectContext.maturityStage,
+    safeClaims: projectContext.safeClaims,
+    constraints: projectContext.constraints,
+    uncertainties: projectContext.uncertainties,
+  }, null, 2)}
+Use a relevant safe claim to explain a concrete decision or trade-off for the intended reader. Preserve its scope and qualifications in factualConstraints.
+Treat uncertainties as unresolved. If an angle depends on an unverified outcome, narrow the story and name the missing proof in evidencePlan. A contribution alone does not establish release, adoption or impact.
+` : "";
   return `You are SignalFlow's editorial strategist. Build a CAMPAIGN PLAN from a user-approved narrative direction. Do not write the final LinkedIn or X post yet.
 
 The output becomes a durable NarrativeStrategy that the user reviews before content generation.
 
 NON-NEGOTIABLE RULES:
-- Use only facts present in the opportunity and identity/project context. Never invent metrics, customers, dates, claims, life experiences, results, motivations, or publication history.
+- Use only supplied facts. An angle or a Voice preference is not evidence. Never invent metrics, customers, dates, claims, life experiences, results, motivations, or publication history.
 - The selected angle is a user decision. Preserve its intent unless an explicit higher-precedence safety/boundary rule conflicts.
 - Identity means who the person is; desired perception means how they want to be understood; Voice means expression. Do not collapse them into a generic marketing persona.
 - Explicit boundaries outrank campaign/platform/voice preferences.
@@ -60,6 +88,7 @@ NON-NEGOTIABLE RULES:
 OPPORTUNITY + APPROVED ANGLE:
 ${JSON.stringify(opportunity, null, 2)}
 
+${evidence}
 EXACT IDENTITY CONTEXT SNAPSHOT:
 ${JSON.stringify(identityContext, null, 2)}
 

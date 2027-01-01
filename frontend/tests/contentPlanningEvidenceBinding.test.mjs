@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { buildNarrativeStrategyPrompt, normalizeStrategyTaskInput } from "../lib/ai/narrativeStrategyPlanning.mjs";
 import { createContentPlanningApplication } from "../lib/application/contentPlanningApplication.mjs";
 import { createIdentityApplication } from "../lib/application/identityApplication.mjs";
 import { createProjectContextApplication } from "../lib/application/projectContextApplication.mjs";
@@ -15,6 +16,7 @@ import { createMemoryContentPlanningRepository } from "../lib/infrastructure/con
 import { createMemoryContentSignalRepository } from "../lib/infrastructure/contentSignalAdapters.mjs";
 import { createMemoryIdentityRepository } from "../lib/infrastructure/identityAdapters.mjs";
 import { createMemoryProjectContextRepository } from "../lib/infrastructure/projectContextAdapters.mjs";
+import { createServerNarrativeStrategyInferenceAdapter } from "../lib/infrastructure/serverInferenceAdapter.mjs";
 
 const NOW = "2026-09-01T16:00:00.000Z";
 const WORKSPACE = "local-personal";
@@ -62,7 +64,7 @@ async function identityApplication() {
   return app;
 }
 
-async function fixture() {
+async function fixture({ signalPrivacy = "public", contextPrivacy = "workspace_private" } = {}) {
   const signal = createManualContentSignal({
     signalId: "signal-gp2-evidence",
     workspaceId: WORKSPACE,
@@ -70,7 +72,7 @@ async function fixture() {
     headline: "Hosted GP2 now binds screenshot proof to immutable review revisions",
     summary: "The implementation completed exact hosted screenshot production and review binding.",
     observedAt: NOW,
-    privacyClassification: "workspace_private",
+    privacyClassification: signalPrivacy,
   });
   const projectContextRepository = createMemoryProjectContextRepository();
   const projectContextApplication = createProjectContextApplication({
@@ -89,7 +91,7 @@ async function fixture() {
       revision: "abc123exactrevision",
     },
     sourceArtifactIds: ["artifact-readme", "artifact-architecture"],
-    privacyClass: "device_private",
+    privacyClass: contextPrivacy,
     synthesis: {
       projectName: "SignalFlow Studio",
       purpose: "Turn meaningful work into evidence-backed content decisions.",
@@ -141,21 +143,26 @@ async function fixture() {
 test("NarrativeStrategy inference consumes the exact pinned ProjectContext through the canonical minimized evidence boundary", async () => {
   const data = await fixture();
   const calls = [];
+  let prompt;
+  const adapter = createServerNarrativeStrategyInferenceAdapter({
+    origin: "https://studio.example",
+    async fetchImpl(url, request) {
+      assert.equal(url.pathname, "/api/intelligence/strategy");
+      const { task, input } = JSON.parse(request.body);
+      calls.push({ task, input });
+      prompt = buildNarrativeStrategyPrompt(normalizeStrategyTaskInput(input));
+      return Response.json({ ok: true, output: strategyProposal(), provenance: {
+        taskId: task.taskId, provider: "test", model: "test", routeKind: "remote", evaluatedAt: NOW,
+      } });
+    },
+  });
   const planning = createContentPlanningApplication({
     contentPlanningRepository: createMemoryContentPlanningRepository(),
     contentOpportunityRepository: createMemoryContentOpportunityRepository([data.opportunity]),
     contentSignalRepository: createMemoryContentSignalRepository([data.signal]),
     projectContextRepository: data.projectContextRepository,
     identityApplication: await identityApplication(),
-    inferenceAdapter: {
-      async execute({ task, input }) {
-        calls.push({ task, input });
-        return {
-          output: strategyProposal(),
-          provenance: { taskId: task.taskId, provider: "test", model: "test", routeKind: "remote", evaluatedAt: NOW },
-        };
-      },
-    },
+    inferenceAdapter: adapter,
     workspaceId: WORKSPACE,
     clock: { now: () => NOW },
     idService: createDeterministicIdService("planning-evidence"),
@@ -164,6 +171,14 @@ test("NarrativeStrategy inference consumes the exact pinned ProjectContext throu
   const strategy = await planning.buildStrategy(data.opportunity.opportunityId);
   assert.equal(calls.length, 1);
   const call = calls[0];
+  assert.ok(prompt.includes(call.input.projectContext.safeClaims[0]), "pinned fact reaches strategy prompt");
+  assert.ok(prompt.includes(call.input.projectContext.uncertainties[0]), "unresolved claim reaches strategy prompt");
+  assert.doesNotMatch(prompt, /abc123exactrevision|artifact-readme|connection-gp2/);
+  const { projectContext, ...manual } = call.input;
+  assert.throws(() => normalizeStrategyTaskInput(manual), /pinned/i);
+  assert.throws(() => normalizeStrategyTaskInput({ ...manual, projectContext: { ...projectContext, projectContextSnapshotId: "other" } }), /pinned/i);
+  const unpinned = { ...manual, opportunity: { ...manual.opportunity, projectContextSnapshotId: null } };
+  assert.doesNotMatch(buildNarrativeStrategyPrompt(unpinned), /PINNED PROJECT EVIDENCE/);
   assert.equal(call.input.projectContext.projectContextSnapshotId, data.projectContext.projectContextSnapshotId);
   assert.equal(call.input.projectContext.fingerprint, data.projectContext.fingerprint);
   assert.equal(call.input.projectContext.projectName, "SignalFlow Studio");
@@ -174,10 +189,31 @@ test("NarrativeStrategy inference consumes the exact pinned ProjectContext throu
   assert.ok(call.task.inputRefs.includes(data.projectContext.projectContextSnapshotId));
   assert.ok(call.task.inputRefs.includes("artifact-readme"));
   assert.ok(call.task.requirements.includes("exact_evidence_snapshot"));
-  assert.equal(call.task.dataClassification, "device_private", "more restrictive pinned evidence privacy controls strategy inference");
+  assert.equal(call.task.dataClassification, "workspace_private", "more restrictive pinned evidence privacy controls strategy inference");
   assert.ok(strategy.inputFingerprint.includes(data.projectContext.projectContextSnapshotId));
   assert.ok(strategy.inputFingerprint.includes(data.projectContext.fingerprint));
   assert.ok(strategy.inputFingerprint.includes("abc123exactrevision"), "exact repository revision remains part of strategy identity without entering model input");
+});
+
+test("device-private pinned evidence blocks remote strategy inference for a shareable Signal", async () => {
+  const data = await fixture({ signalPrivacy: "workspace_private", contextPrivacy: "device_private" });
+  const planning = createContentPlanningApplication({
+    contentPlanningRepository: createMemoryContentPlanningRepository(),
+    contentOpportunityRepository: createMemoryContentOpportunityRepository([data.opportunity]),
+    contentSignalRepository: createMemoryContentSignalRepository([data.signal]),
+    projectContextRepository: data.projectContextRepository,
+    identityApplication: await identityApplication(),
+    inferenceAdapter: createServerNarrativeStrategyInferenceAdapter({
+      origin: "https://studio.example",
+      fetchImpl: () => assert.fail("Device-private evidence must never reach the transport"),
+    }),
+    workspaceId: WORKSPACE,
+    clock: { now: () => NOW },
+    idService: createDeterministicIdService("planning-private-evidence"),
+  });
+  await assert.rejects(() => planning.buildStrategy(data.opportunity.opportunityId), {
+    code: "inference_privacy_route_denied",
+  });
 });
 
 test("planning fails closed when a connected-source Opportunity's pinned evidence snapshot is unavailable", async () => {

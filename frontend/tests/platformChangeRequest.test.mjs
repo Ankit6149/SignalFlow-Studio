@@ -18,7 +18,7 @@ import {
   createPlatformVariantApproval,
   createPlatformVariantReview,
 } from "../lib/domain/platformVariantReviews.mjs";
-import { acceptPlatformRevisionRequest } from "../lib/ai/platformVariantRevisionRequest.mjs";
+import { acceptPlatformRevisionRequest, buildPlatformRevisionRequestPrompt, normalizePlatformRevisionRequestInput } from "../lib/ai/platformVariantRevisionRequest.mjs";
 import { createPlatformChangeRequestApplication } from "../lib/application/platformChangeRequestApplication.mjs";
 import { createIdentityApplication } from "../lib/application/identityApplication.mjs";
 import { createBrowserContentPlanningRepository, createMemoryContentPlanningRepository } from "../lib/infrastructure/contentPlanningAdapters.mjs";
@@ -219,6 +219,15 @@ test("change request uses exact current revision and review context, then makes 
         assert.equal(task.dataClassification, "workspace_private");
         assert.equal(input.parentRevision.platformVariantRevisionId, "revision-change-1");
         assert.equal(input.review.platformVariantReviewId, "review-change-1");
+        const review = {
+          ...input.review,
+          evidence: { findings: [{ code: "unsupported_impact", severity: "block", message: "No latency measurement.", suggestion: "Remove the 50% speedup." }] },
+        };
+        const normalized = normalizePlatformRevisionRequestInput({ ...input, review });
+        const prompt = buildPlatformRevisionRequestPrompt(normalized);
+        assert.equal(prompt.split("Remove the 50% speedup.").length, 2);
+        assert.equal(prompt.split("Make the first sentence more direct.").length, 2);
+        assert.equal(prompt, buildPlatformRevisionRequestPrompt({ ...input, review }));
         assert.equal(input.changeRequest, "Make the opening more direct, keep the meaning.");
         assert.equal(input.identityContext.identityContextSnapshotId, input.parentRevision.identityContextSnapshotId);
         return {

@@ -13,6 +13,7 @@ const ACTIONS = new Set([
   "generate_variant",
   "regenerate_variant",
   "edit_revision",
+  "save_assistant_draft",
   "produce_screenshot",
   "review_revision",
   "approve_revision",
@@ -100,12 +101,14 @@ function statusFor(error) {
 
 function publicError(error) {
   const status = statusFor(error);
-  return json({
-    ok: false,
-    code: String(error?.code || "hosted_platform_review_failed"),
-    error: status >= 500
-      ? "SignalFlow could not access the hosted platform review workspace."
-      : String(error?.message || "The platform review action could not be completed."),
+  const code = String(error?.code || "hosted_platform_review_failed");
+  let message = String(error?.message || "The platform review action could not be completed.");
+  if (code === "inference_route_unavailable") {
+    message = "Configure a model route in Settings to run checks or prepare drafts, then try again.";
+  } else if (status >= 500) {
+    message = "SignalFlow could not access the hosted platform review workspace.";
+  }
+  return json({ ok: false, code, error: message,
   }, status);
 }
 
@@ -281,7 +284,7 @@ function safeScreenshotResult(result, autoReview = null) {
 }
 
 async function automaticallyReviewRevision(apps, revision, destination = null) {
-  if (!revision) return null;
+  if (!revision || revision.assistantDraftProvenance) return null;
   return apps.preparationReviewApplication.reviewExactRevision(revision, { destination });
 }
 
@@ -289,8 +292,14 @@ export async function GET(request) {
   const accessError = requireOwnerAccess(request);
   if (accessError) return accessError;
   try {
-    const contentPieceId = opaque(new URL(request.url).searchParams.get("contentPieceId"), "contentPieceId");
+    const params = new URL(request.url).searchParams;
+    const contentPieceId = opaque(params.get("contentPieceId"), "contentPieceId");
     const apps = applications(request);
+    if (params.has("assistantDraftVariantId")) {
+      const platformVariantId = opaque(params.get("assistantDraftVariantId"), "assistantDraftVariantId");
+      const assistantDraft = await apps.generationApplication.previewAssistantDraft(contentPieceId, platformVariantId);
+      return json({ ok: true, workspaceId: apps.workspaceId, contentPieceId, assistantDraft });
+    }
     return json({
       ok: true,
       workspaceId: apps.workspaceId,
@@ -335,6 +344,16 @@ export async function POST(request) {
     }
 
     const platformVariantId = opaque(body.platformVariantId, "platformVariantId");
+
+    if (action === "save_assistant_draft") {
+      const contentPieceId = opaque(body.contentPieceId, "contentPieceId");
+      const previewToken = opaque(body.previewToken, "previewToken", 64);
+      const revision = await apps.generationApplication.saveAssistantDraft(contentPieceId, platformVariantId, {
+        previewToken,
+        content: body.content,
+      });
+      return json({ ok: true, workspaceId: apps.workspaceId, action, revision });
+    }
 
     if (action === "generate_variant") {
       const revision = await apps.generationApplication.generateVariant(platformVariantId, { refresh: false });

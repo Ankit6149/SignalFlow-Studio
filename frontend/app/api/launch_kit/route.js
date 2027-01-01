@@ -264,6 +264,7 @@ export async function POST(request) {
           : await ingestGitHubRepo(repoUrl, githubToken);
 
         if (repoContext?.warnings?.length) warnings.push(...repoContext.warnings);
+        if (!repoContext?.rawContext?.trim()) repoContext = null;
       } catch (error) {
         warnings.push(`Repository ingestion failed: ${error.message}. Generating with available inputs.`);
       }

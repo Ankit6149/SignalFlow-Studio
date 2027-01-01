@@ -32,6 +32,7 @@ function destinationLabel(value) {
 }
 
 function originLabel(item) {
+  if (item.revisionOrigin === "assistant_supplied") return "Assistant supplied";
   if (item.revisionOrigin === "edited") return "Owner edited";
   if (item.revisionOrigin === "ai_revised") return "AI revised";
   if (item.revisionOrigin === "media_rebound") return "Media updated";
@@ -667,6 +668,7 @@ export default function TodayWorkspace() {
                       <RevisionHistoryPanel
                         variantId={item.platformVariantId}
                         currentRevisionId={item.platformVariantRevisionId}
+                        reviewId={item.platformVariantReviewId}
                         onChanged={reload}
                         onStatus={setMessage}
                         context="today"

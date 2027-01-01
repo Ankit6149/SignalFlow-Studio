@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createManualContentSignal } from "../lib/domain/contentSignals.mjs";
-import { createContentOpportunity } from "../lib/domain/contentOpportunities.mjs";
+import { createContentOpportunity, opportunityInputFingerprint, selectOpportunityAngle } from "../lib/domain/contentOpportunities.mjs";
 import {
   approveNarrativeStrategy,
   createNarrativeStrategy,
@@ -38,12 +38,12 @@ function signal() {
   });
 }
 
-function opportunity() {
+function opportunity(inputFingerprint = "signal-review-fingerprint") {
   return createContentOpportunity({
     opportunityId: "opportunity-review",
     workspaceId: "local-personal",
     signalIds: ["signal-review"],
-    inputFingerprint: "signal-review-fingerprint",
+    inputFingerprint,
     evaluation: {
       recommendation: "post",
       title: "Privacy is a routing decision",
@@ -72,7 +72,7 @@ function opportunity() {
   });
 }
 
-async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter, narrativeMemoryApplication, decisionStatusRecovery, clock = { now: () => NOW }, beforeApprovalStatusWrite, wrapPlanningRepository = (repository) => repository } = {}) {
+async function fixture({ draftContent = "Privacy became a real product boundary when the routing layer started enforcing it.", inferenceAdapter, narrativeMemoryApplication, decisionStatusRecovery, carouselAssets, clock = { now: () => NOW }, beforeApprovalStatusWrite, wrapPlanningRepository = (repository) => repository } = {}) {
   const ids = createDeterministicIdService("review");
   const identityRepository = createMemoryIdentityRepository();
   const identityApplication = createIdentityApplication({
@@ -96,11 +96,18 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
   });
   const snapshot = await identityApplication.createIdentityContextSnapshot({ platform: "linkedin" });
 
+  const source = signal();
+  const selectedOpportunity = carouselAssets
+    ? selectOpportunityAngle(opportunity(opportunityInputFingerprint(source)), "angle-1", NOW)
+    : opportunity();
   const strategy = approveNarrativeStrategy(createNarrativeStrategy({
     narrativeStrategyId: "strategy-review",
     workspaceId: "local-personal",
     opportunityId: "opportunity-review",
-    inputFingerprint: "strategy-review-input",
+    inputFingerprint: carouselAssets ? JSON.stringify({
+      opportunityId: selectedOpportunity.opportunityId,
+      opportunityFingerprint: selectedOpportunity.inputFingerprint,
+    }) : "strategy-review-input",
     selectedAngle: { angleId: "angle-1", title: "Boundary", summary: "Explain the constraint.", approach: "Lead with the boundary." },
     identityContextSnapshotId: snapshot.identityContextSnapshotId,
     proposal: {
@@ -148,6 +155,8 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
     },
   } : repository;
   const reviewRepository = createMemoryContentReviewRepository();
+  const opportunityRepository = createMemoryContentOpportunityRepository([selectedOpportunity]);
+  const signalRepository = createMemoryContentSignalRepository([source]);
   const adapter = inferenceAdapter || {
     async execute({ task }) {
       return {
@@ -161,20 +170,108 @@ async function fixture({ draftContent = "Privacy became a real product boundary 
   const application = createPlatformReviewApplication({
     contentPlanningRepository: planningRepository,
     contentReviewRepository: reviewRepository,
-    contentOpportunityRepository: createMemoryContentOpportunityRepository([opportunity()]),
-    contentSignalRepository: createMemoryContentSignalRepository([signal()]),
+    contentOpportunityRepository: opportunityRepository,
+    contentSignalRepository: signalRepository,
     identityRepository,
     identityApplication,
     inferenceAdapter: adapter,
     narrativeMemoryApplication,
+    carouselAssets,
     decisionStatusRecovery,
     workspaceId: "local-personal",
     userId: "owner",
     clock,
     idService: ids,
   });
-  return { application, planningRepository, reviewRepository, revision };
+  return { application, planningRepository, reviewRepository, revision, opportunityRepository, signalRepository, selectedOpportunity, source };
 }
+
+test("carousel uses immutable ordered PNG bindings, invalidates old review and rejects stale source or draft", async () => {
+  let missingPage = null;
+  let evidenceVerdict = "pass";
+  const carouselAssets = {
+    async readExact(binding) {
+      if (binding.assetId === missingPage) throw new Error("Exact page unavailable.");
+      const differentSize = binding.assetId === "tall";
+      return { asset: binding, bytes: new Uint8Array([1]), width: 10, height: differentSize ? 15 : 10, contentHash: `sha256:${"1".repeat(64)}` };
+    },
+  };
+  const { application, revision, reviewRepository, signalRepository, opportunityRepository, source, selectedOpportunity } = await fixture({
+    carouselAssets,
+    inferenceAdapter: {
+      async execute({ task }) {
+        const verdict = task.taskType === "evidence_critique" ? evidenceVerdict : "pass";
+        return { output: { verdict }, provenance: { provider: "synthetic-critic", routeKind: "local" } };
+      },
+    },
+    wrapPlanningRepository(memory) {
+      const storage = new Map();
+      const browser = createBrowserContentPlanningRepository({ getStorage: () => ({
+        getItem: (key) => storage.get(key) || null,
+        setItem: (key, value) => storage.set(key, value),
+      }) });
+      const seeded = memory.list().then(async (items) => {
+        for (const item of items) await browser.upsert(item);
+      });
+      return {
+        ...browser,
+        async get(id) { await seeded; return browser.get(id); },
+        async list() { await seeded; return browser.list(); },
+      };
+    },
+  });
+  const variant = revision.platformVariantId;
+  const first = revision.platformVariantRevisionId;
+  const oldReview = await application.reviewCurrentVariant(variant);
+  const pages = Array.from({ length: 6 }, (_, index) => ({ assetId: `page-${index + 1}`, assetVersionId: `png-${index + 1}` }));
+  const attach = (assets, revisionId = first) => application.bindCurrentCarousel(variant, { expectedCurrentRevisionId: revisionId, assets });
+  await assert.rejects(attach([pages[0], pages[0]]), /different PNG pages/);
+  await assert.rejects(attach([pages[0], { assetId: "tall", assetVersionId: "v1" }]), /matching dimensions/);
+  const attached = await attach([...pages].reverse());
+  const next = attached.platformVariantRevisionId;
+  assert.equal(attached.parentRevisionId, first);
+  assert.equal(attached.content, revision.content);
+  assert.deepEqual(attached.mediaBindings.map(({ assetId }) => assetId), pages.map(({ assetId }) => assetId).reverse());
+  assert.equal((await attach([...pages].reverse(), next)).platformVariantRevisionId, next);
+  await assert.rejects(attach(pages), { code: "stale_revision_context" });
+  const checkedCarousel = (id) => application.readCheckedCarousel(variant, next, id);
+  await assert.rejects(checkedCarousel(), /expectedReviewId is required/);
+  await assert.rejects(checkedCarousel(oldReview.platformVariantReviewId), { code: "stale_review_context" });
+  await assert.rejects(
+    application.approveRevision(variant, next, { expectedCurrentRevisionId: next, expectedReviewId: oldReview.platformVariantReviewId }),
+    /review/i,
+  );
+  const review = await application.reviewCurrentVariant(variant);
+  await assert.rejects(application.readCheckedCarousel(variant, first, oldReview.platformVariantReviewId), { code: "stale_revision_context" });
+  missingPage = pages[3].assetId;
+  await assert.rejects(application.readCurrentCarousel(variant, next), /Exact page unavailable/);
+  await assert.rejects(checkedCarousel(review.platformVariantReviewId), /Exact page unavailable/);
+  await assert.rejects(
+    application.approveRevision(variant, next, { expectedCurrentRevisionId: next, expectedReviewId: review.platformVariantReviewId }),
+    /Exact page unavailable/,
+  );
+  missingPage = null;
+  assert.equal((await application.readCurrentCarousel(variant, next)).pages.length, 6);
+  assert.equal((await checkedCarousel(review.platformVariantReviewId)).pages.length, 6);
+  assert.equal((await application.getReviewBundle(variant)).approvalValid, false);
+
+  evidenceVerdict = "block";
+  const blocking = await application.reviewCurrentVariant(variant, { refresh: true });
+  await assert.rejects(checkedCarousel(review.platformVariantReviewId), { code: "stale_review_context" });
+  await assert.rejects(checkedCarousel(blocking.platformVariantReviewId), /review blockers/);
+  evidenceVerdict = "warn";
+  const warning = await application.reviewCurrentVariant(variant, { refresh: true });
+  assert.equal((await checkedCarousel(warning.platformVariantReviewId)).revisionId, next);
+  await application.rejectRevision(variant, next, { expectedCurrentRevisionId: next });
+  await assert.rejects(checkedCarousel(warning.platformVariantReviewId), /rejected draft/);
+
+  const updatedSource = await signalRepository.upsert({ ...source, summary: "The source now describes a different privacy rule." });
+  await opportunityRepository.upsert({ ...selectedOpportunity, inputFingerprint: opportunityInputFingerprint(updatedSource) });
+  assert.equal((await application.getReviewBundle(variant)).sourceCurrent, false);
+  await assert.rejects(application.readCurrentCarousel(variant, next), { code: "stale_assistant_draft_source" });
+  await assert.rejects(checkedCarousel(warning.platformVariantReviewId), { code: "stale_assistant_draft_source" });
+  assert.equal((await reviewRepository.list()).filter(({ kind, decision }) => kind === "PlatformVariantApproval" && decision === "approved").length, 0);
+});
 
 async function assertHostedRevisionRace(operation) {
   const historyRead = Promise.withResolvers();

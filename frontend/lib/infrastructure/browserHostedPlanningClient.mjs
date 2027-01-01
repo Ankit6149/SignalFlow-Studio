@@ -89,7 +89,7 @@ export function createBrowserHostedPlanningClient({ fetchImpl = globalThis.fetch
     return normalizePlan(data.plan || {});
   }
 
-  async function approveStrategy(opportunityId, strategy, { reason = "" } = {}) {
+  async function approveStrategy(opportunityId, strategy, { reason = "", draftMode = null } = {}) {
     const current = normalizeNarrativeStrategy(strategy);
     const data = await request("POST", {
       action: "approve_strategy",
@@ -97,6 +97,7 @@ export function createBrowserHostedPlanningClient({ fetchImpl = globalThis.fetch
       strategyId: current.narrativeStrategyId,
       expectedStrategyRevision: current.strategyRevision,
       reason,
+      ...(draftMode === "assistant" ? { draftMode } : {}),
     });
     return normalizePlan(data.plan || {});
   }

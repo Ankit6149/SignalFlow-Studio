@@ -26,7 +26,9 @@ function originLabel(origin) {
 }
 
 export default function PlanWorkspace() {
-  const requestedOpportunity = useSearchParams().get("opportunity");
+  const searchParams = useSearchParams();
+  const requestedOpportunity = searchParams.get("opportunity");
+  const assistantDraftMode = searchParams.get("draft") === "assistant";
   const [opportunities, setOpportunities] = useState([]);
   const [activeKey, setActiveKey] = useState("");
   const [loading, setLoading] = useState(true);
@@ -285,14 +287,14 @@ export default function PlanWorkspace() {
                 </section>
 
                 {activeEntry.origin === "local" ? (
-                  <CampaignPlanPanel opportunity={active} selectedAngle={selectedAngle} />
+                  <CampaignPlanPanel key={activeEntry.key} opportunity={active} selectedAngle={selectedAngle} />
                 ) : selectedAngle ? (
-                  <HostedCampaignPlanPanel application={application} entry={activeEntry} />
+                  <HostedCampaignPlanPanel key={activeEntry.key} application={application} entry={activeEntry} assistantDraftMode={assistantDraftMode} />
                 ) : null}
 
                 <footer className={styles.detailFooter}>
                   <div>
-                    {selectedAngle ? <><span>SELECTED DIRECTION</span><strong>{selectedAngle.title || "Something else"}</strong><p>{selectedAngle.summary}</p></> : <><span>NEXT DECISION</span><strong>Select a narrative direction</strong><p>The story does not advance until one exact owner-visible direction exists.</p></>}
+                    {selectedAngle ? <><span>SELECTED DIRECTION</span><strong>{selectedAngle.title || "Something else"}</strong><p>{selectedAngle.summary}</p></> : activeEntry.origin === "hosted" ? <><span>NEXT DECISION</span><strong>Select a narrative direction</strong><p>Choose a direction before building a plan.</p></> : null}
                   </div>
                   <div className={styles.footerActions}>
                     <button type="button" onClick={refreshEvaluation} disabled={busy}>Re-evaluate</button>

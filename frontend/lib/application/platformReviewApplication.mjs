@@ -1,3 +1,5 @@
+import { assistantDraftSourceIsCurrent, staleAssistantDraftSource } from "../domain/assistantDraftSource.mjs";
+import { canUseExactCarouselSource, exactCarouselSourceIsCurrent } from "../domain/exactCarousel.mjs";
 import { assertPort, createSystemClock, createSystemIdService } from "../domain/ports.mjs";
 import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
 import { normalizeContentSignal } from "../domain/contentSignals.mjs";
@@ -10,6 +12,9 @@ import {
 } from "../domain/contentPlanning.mjs";
 import {
   attachPlatformVariantRevision,
+  CAROUSEL_PAGE_ROLES,
+  createMediaReboundPlatformVariantRevision,
+  isCarouselBinding,
   createEditedPlatformVariantRevision,
   createRestoredPlatformVariantRevision,
   normalizePlatformVariantRevision,
@@ -23,6 +28,7 @@ import {
   normalizePlatformVariantReview,
   platformVariantApprovalSubmissionKey,
   reviewAllowsApproval,
+  reviewAllowsCarouselPdf,
   selectLatestPlatformVariantDecision,
   selectLatestPlatformVariantReview,
 } from "../domain/platformVariantReviews.mjs";
@@ -66,6 +72,7 @@ export function createPlatformReviewApplication({
   identityRepository,
   identityApplication,
   narrativeMemoryApplication = null,
+  carouselAssets = null,
   decisionStatusRecovery = null,
   inferenceAdapter,
   workspaceId = "local-personal",
@@ -162,9 +169,9 @@ export function createPlatformReviewApplication({
     return reviewStateForRevision(await reviewRecords(), revisionId).review;
   }
 
-  function assertExpectedReview(review, expectedReviewId) {
+  function assertExpectedReview(review, expectedReviewId, action = "approving") {
     if (review?.platformVariantReviewId !== expectedReviewId) {
-      const error = new Error("Checks for this draft changed. Review the updated findings before approving.");
+      const error = new Error(`Checks for this draft changed. Review the updated findings before ${action}.`);
       error.code = "stale_review_context";
       throw error;
     }
@@ -185,6 +192,22 @@ export function createPlatformReviewApplication({
     if ((await latestDecisionForRevision(revisionId))?.platformVariantApprovalId !== approvalId) throw staleDecisionError();
   }
 
+  async function assistantSourceCurrent(revision, strategy) {
+    if (!revision.assistantDraftProvenance && !revision.mediaBindings.some(isCarouselBinding)) return true;
+    const storedOpportunity = await opportunities.get(strategy.opportunityId);
+    if (!storedOpportunity) return false;
+    const opportunity = normalizeContentOpportunity(storedOpportunity);
+    const signalId = revision.assistantDraftProvenance?.sourceSignalId || opportunity.signalIds[0];
+    const storedSignal = signalId ? await signals.get(signalId) : null;
+    const signal = storedSignal ? normalizeContentSignal(storedSignal) : null;
+    return assistantDraftSourceIsCurrent(revision, signal, opportunity)
+      && exactCarouselSourceIsCurrent(revision, signal, opportunity, strategy);
+  }
+
+  async function assertAssistantSourceCurrent(revision, strategy) {
+    if (!await assistantSourceCurrent(revision, strategy)) throw staleAssistantDraftSource();
+  }
+
   async function contextForRevision(platformVariantId, revisionId, { expectedCurrentRevisionId = null } = {}) {
     const variant = await requireVariant(platformVariantId);
     if (variant.status === VARIANT_STATUSES.OMITTED) throw new Error("An omitted destination has no draft to review.");
@@ -200,7 +223,12 @@ export function createPlatformReviewApplication({
       error.code = "stale_planning_contract";
       throw error;
     }
+    await assertAssistantSourceCurrent(revision, strategy);
     const sourceSignal = await sourceForStrategy(strategy);
+    if (revision.assistantDraftProvenance && (
+      sourceSignal.signalId !== revision.assistantDraftProvenance.sourceSignalId
+      || sourceSignal.updatedAt !== revision.assistantDraftProvenance.sourceUpdatedAt
+    )) throw staleAssistantDraftSource();
     const identityContext = await exactIdentitySnapshot(revision);
     return { variant, revision, piece, strategy, sourceSignal, identityContext };
   }
@@ -217,6 +245,7 @@ export function createPlatformReviewApplication({
     if (existing && !refresh) return existing;
 
     async function assertReviewSourceUnchanged() {
+      await assertAssistantSourceCurrent(context.revision, context.strategy);
       const current = await sourceForStrategy(context.strategy);
       const original = context.sourceSignal;
       if (current.signalId === original.signalId && current.privacyClassification === original.privacyClassification
@@ -322,6 +351,89 @@ export function createPlatformReviewApplication({
     const persisted = await plans.upsert(revision);
     await plans.upsert(attachPlatformVariantRevision(variant, persisted, revision.createdAt));
     return persisted;
+  }
+
+  async function carouselContext(platformVariantId, revisionId) {
+    if (!carouselAssets || typeof plans.replaceVariantIfUnchanged !== "function") {
+      throw new Error("Carousel attachment is available in the browser library.");
+    }
+    const context = await contextForRevision(platformVariantId, revisionId, { expectedCurrentRevisionId: revisionId });
+    if (!planningMatches(context.revision, context.strategy) || context.variant.destination !== "linkedin") {
+      throw new Error("Choose an approved LinkedIn plan and its current draft.");
+    }
+    if (context.strategy.mediaRequirements.some(({ required, type }) => required && !["none", "text_only"].includes(type))
+      || context.revision.mediaBindings.some((binding) => !isCarouselBinding(binding))) {
+      throw new Error("This draft has a different media requirement or an existing visual. Keep its current media workflow.");
+    }
+    const opportunity = await opportunityForStrategy(context.strategy);
+    if (!canUseExactCarouselSource(context.sourceSignal, opportunity, context.strategy)) {
+      throw staleAssistantDraftSource();
+    }
+    return context;
+  }
+
+  async function bindCurrentCarousel(platformVariantId, { expectedCurrentRevisionId, assets } = {}) {
+    const { variant, revision } = await carouselContext(platformVariantId, required(expectedCurrentRevisionId, "expectedCurrentRevisionId"));
+    if (!Array.isArray(assets) || assets.length < 2 || assets.length > CAROUSEL_PAGE_ROLES.length
+      || assets.some((item) => !item?.assetId || !item.assetVersionId)
+      || new Set(assets.map((item) => item.assetId)).size !== assets.length) {
+      throw new TypeError("Choose two to seven different PNG pages.");
+    }
+    const mediaBindings = [];
+    let dimensions;
+    let totalBytes = 0;
+    for (const [index, { assetId, assetVersionId }] of assets.entries()) {
+      const page = await carouselAssets.readExact({ assetId, assetVersionId, requireCarouselPng: true });
+      const size = `${page.width} × ${page.height}`;
+      if (dimensions && dimensions !== size) throw new Error("Choose carousel pages with matching dimensions.");
+      dimensions = size;
+      totalBytes += page.bytes.byteLength;
+      if (totalBytes > 2800 * 1024) throw new Error("The carousel is too large for browser review.");
+      mediaBindings.push({ assetId, assetVersionId, role: CAROUSEL_PAGE_ROLES[index], source: "asset", contentHash: page.contentHash });
+    }
+    if (revision.mediaBindings.length === mediaBindings.length && mediaBindings.every((binding, index) =>
+      Object.keys(binding).every((key) => binding[key] === revision.mediaBindings[index][key]))) {
+      return (await carouselContext(platformVariantId, expectedCurrentRevisionId)).revision;
+    }
+    const history = await getRevisionHistory(platformVariantId);
+    const nextRevision = createMediaReboundPlatformVariantRevision({
+      platformVariantRevisionId: appIds.create("variant-revision"),
+      parentRevision: revision,
+      revisionNumber: Math.max(revision.revisionNumber, ...history.map(({ revision: item }) => item.revisionNumber)) + 1,
+      mediaBindings,
+      changedBy: ownerUserId,
+      reason: "Owner selected the ordered carousel pages from the browser library.",
+      createdAt: appClock.now(),
+    });
+    await carouselContext(platformVariantId, expectedCurrentRevisionId);
+    return saveEditedChild(variant, nextRevision);
+  }
+
+  async function readCurrentCarousel(platformVariantId, revisionId) {
+    const { revision } = await carouselContext(platformVariantId, revisionId);
+    if (!revision.mediaBindings.some(isCarouselBinding)) throw new Error("The current draft has no carousel pages.");
+    const pages = [];
+    for (const binding of revision.mediaBindings) {
+      pages.push(await carouselAssets.readExact(binding));
+    }
+    await carouselContext(platformVariantId, revisionId);
+    return { revisionId, pages };
+  }
+
+  async function readCheckedCarousel(platformVariantId, revisionId, expectedReviewId) {
+    const reviewId = required(expectedReviewId, "expectedReviewId");
+    const carousel = await readCurrentCarousel(platformVariantId, revisionId);
+    const { review, decision, isCurrent, planningCurrent, sourceCurrent } = await getReviewBundleForRevision(platformVariantId, revisionId);
+    if (!isCurrent || !planningCurrent) throw staleRevisionError();
+    if (!sourceCurrent) throw staleAssistantDraftSource();
+    assertExpectedReview(review, reviewId, "downloading the PDF");
+    if (decision?.decision === APPROVAL_DECISIONS.REJECTED) {
+      throw new Error("Save and check a new revision before downloading a PDF for this rejected draft.");
+    }
+    if (!reviewAllowsCarouselPdf(review)) {
+      throw new Error("Resolve the draft’s review blockers before downloading its PDF.");
+    }
+    return carousel;
   }
 
   async function editCurrentVariant(platformVariantId, { content, segments = [], format = null, expectedCurrentRevisionId } = {}) {
@@ -453,7 +565,10 @@ export function createPlatformReviewApplication({
         const currentVariant = await requireVariant(context.variant.platformVariantId);
         assertExpectedCurrent(currentVariant, expectedCurrentRevisionId);
       }
-      if (decision === APPROVAL_DECISIONS.APPROVED) await confirmApprovalPlan(context.revision);
+      if (decision === APPROVAL_DECISIONS.APPROVED) {
+        await confirmApprovalPlan(context.revision);
+        await assertAssistantSourceCurrent(context.revision, context.strategy);
+      }
       if (deduplicateAtWrite) {
         const result = await reviews.upsertExactApproval(approvalRecord);
         persisted = result.approval;
@@ -493,7 +608,10 @@ export function createPlatformReviewApplication({
         if (expectedReviewId !== undefined) assertExpectedReview(await latestReviewForRevision(revisionId), persisted.platformVariantReviewId);
         await assertCurrentDecision(revisionId, persisted.platformVariantApprovalId);
       }
-      if (decision === APPROVAL_DECISIONS.APPROVED) await confirmApprovalPlan(context.revision);
+      if (decision === APPROVAL_DECISIONS.APPROVED) {
+        await confirmApprovalPlan(context.revision);
+        await assertAssistantSourceCurrent(context.revision, context.strategy);
+      }
       return persisted;
     } catch (error) {
       if (derivedMemory?.narrativeMemoryId && derivedMemory.platformVariantApprovalId === persisted.platformVariantApprovalId) {
@@ -505,6 +623,9 @@ export function createPlatformReviewApplication({
 
   async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, expectedReviewId, note = "" } = {}) {
     const context = await contextForRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId });
+    if (context.revision.mediaBindings.some(isCarouselBinding)) {
+      await readCurrentCarousel(platformVariantId, platformVariantRevisionId);
+    }
     return persistApproval(context, APPROVAL_DECISIONS.APPROVED, { note, expectedCurrentRevisionId, expectedReviewId });
   }
 
@@ -553,6 +674,7 @@ export function createPlatformReviewApplication({
       .filter((record) => record.kind === "PlatformVariantRevision" && record.platformVariantId === variant.platformVariantId)
       .map(normalizePlatformVariantRevision);
     const now = appClock.now();
+    await assertAssistantSourceCurrent(sourceRevision, strategy);
     const restored = createRestoredPlatformVariantRevision({
       platformVariantRevisionId: appIds.create("variant-revision"),
       currentRevision,
@@ -573,9 +695,10 @@ export function createPlatformReviewApplication({
     const decision = decisionForRevision(records, revision.platformVariantRevisionId);
     const currentStrategy = await planningRecord(variant.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
     const isCurrent = variant.currentRevisionId === revision.platformVariantRevisionId;
+    const sourceCurrent = await assistantSourceCurrent(revision, currentStrategy);
     const planningCurrent = planningMatches(revision, currentStrategy);
     const approvalValid = Boolean(decision?.decision === APPROVAL_DECISIONS.APPROVED
-      && review
+      && sourceCurrent && review
       && decision.platformVariantReviewId === review.platformVariantReviewId
       && (!isCurrent || (planningCurrent && (decisionStatusRecovery !== "hosted" || canReflectCurrentVariantDecision(variant, decision))))
       && reviewAllowsApproval(review));
@@ -587,6 +710,7 @@ export function createPlatformReviewApplication({
       approvalValid,
       isCurrent,
       planningCurrent,
+      sourceCurrent,
     };
   }
 
@@ -628,6 +752,9 @@ export function createPlatformReviewApplication({
     reviewRevision,
     reviewCurrentVariant,
     editCurrentVariant,
+    bindCurrentCarousel,
+    readCurrentCarousel,
+    readCheckedCarousel,
     approveRevision,
     approveCurrentVariant,
     rejectRevision,

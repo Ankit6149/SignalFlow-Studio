@@ -43,6 +43,7 @@ function normalizeReviewBundle(input) {
     approvalValid: Boolean(input.approvalValid),
     isCurrent: Boolean(input.isCurrent),
     planningCurrent: Boolean(input.planningCurrent),
+    sourceCurrent: input.sourceCurrent !== false,
   });
 }
 
@@ -135,6 +136,26 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
     const id = required(contentPieceId, "contentPieceId");
     const data = await request("GET", null, `?contentPieceId=${encodeURIComponent(id)}`);
     return normalizeBundle(data.bundle || {});
+  }
+
+  async function previewAssistantDraft(contentPieceId, platformVariantId) {
+    const query = new URLSearchParams({
+      contentPieceId: required(contentPieceId, "contentPieceId"),
+      assistantDraftVariantId: required(platformVariantId, "platformVariantId"),
+    });
+    const data = await request("GET", null, `?${query}`);
+    return data.assistantDraft;
+  }
+
+  async function saveAssistantDraft(contentPieceId, platformVariantId, { previewToken, content }) {
+    const data = await request("POST", {
+      action: "save_assistant_draft",
+      contentPieceId: required(contentPieceId, "contentPieceId"),
+      platformVariantId: required(platformVariantId, "platformVariantId"),
+      previewToken: required(previewToken, "previewToken"),
+      content,
+    });
+    return normalizePlatformVariantRevision(data.revision);
   }
 
   async function generateReady(contentPieceId) {
@@ -241,6 +262,8 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
 
   return Object.freeze({
     getBundle,
+    previewAssistantDraft,
+    saveAssistantDraft,
     generateReady,
     generateVariant,
     regenerateVariant,

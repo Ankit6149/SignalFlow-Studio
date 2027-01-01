@@ -1,3 +1,4 @@
+import { assistantDraftSourceIsCurrent, staleAssistantDraftSource } from "../domain/assistantDraftSource.mjs";
 import { assertPort, createSystemClock, createSystemIdService } from "../domain/ports.mjs";
 import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
 import { normalizeContentSignal } from "../domain/contentSignals.mjs";
@@ -112,6 +113,12 @@ export function createPlatformChangeRequestApplication({
       throw new Error("The current revision is stale against the approved planning dependencies.");
     }
     const sourceSignal = await sourceForStrategy(strategy);
+    if (parentRevision.assistantDraftProvenance) {
+      const storedOpportunity = await opportunities.get(strategy.opportunityId);
+      if (!assistantDraftSourceIsCurrent(parentRevision, sourceSignal, storedOpportunity ? normalizeContentOpportunity(storedOpportunity) : null)) {
+        throw staleAssistantDraftSource();
+      }
+    }
     const identityContext = await exactIdentitySnapshot(parentRevision);
     const review = await latestReviewForRevision(parentRevision.platformVariantRevisionId);
     return { variant, parentRevision, contentPiece, strategy, sourceSignal, identityContext, review };

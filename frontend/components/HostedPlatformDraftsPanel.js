@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserHostedGp2PreparationClient } from "../lib/infrastructure/browserHostedGp2PreparationClient.mjs";
 import { createBrowserHostedPlatformReviewClient } from "../lib/infrastructure/browserHostedPlatformReviewClient.mjs";
+import HostedAssistantDraftForm from "./HostedAssistantDraftForm";
 import HostedPlatformRevisionReviewPanel from "./HostedPlatformRevisionReviewPanel";
 import styles from "./CampaignPlanPanel.module.css";
 
@@ -16,6 +17,7 @@ function destinationLabel(value) {
 
 function revisionProvenance(revision) {
   if (!revision) return "";
+  if (revision.origin === "assistant_supplied") return "Assistant-supplied draft";
   if (revision.origin === "edited") return `Owner edit · ${revision.editProvenance?.editedBy || "owner"}`;
   if (revision.origin === "media_rebound") return "Media rebound";
   const provider = revision.generationProvenance?.provider || "model route";
@@ -58,6 +60,7 @@ function destinationReviewStatus(entry, requiredScreenshot) {
   if (requiredScreenshot?.required === true && !revision.mediaBindings?.length) return "Media pending";
   const bundle = entry.review;
   if (bundle?.revision?.platformVariantRevisionId !== revision.platformVariantRevisionId) return "Draft ready";
+  if (bundle.sourceCurrent === false) return "Source changed";
   if (bundle.approvalValid) return "Approved";
   if (bundle.decision?.decision === "rejected" && bundle.decision.platformVariantRevisionId === revision.platformVariantRevisionId) return "Rejected";
   const verdict = bundle.review?.overallVerdict;
@@ -80,7 +83,7 @@ function preparationMessage(result) {
   return null;
 }
 
-export default function HostedPlatformDraftsPanel({ contentPiece, strategy = null }) {
+export default function HostedPlatformDraftsPanel({ contentPiece, strategy = null, assistantDraftMode = false }) {
   const [bundle, setBundle] = useState(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState(null);
@@ -97,7 +100,9 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
       return;
     }
     try {
-      setBundle(await client.getBundle(contentPieceId));
+      const next = await client.getBundle(contentPieceId);
+      setBundle(next);
+      return next;
     } catch (error) {
       setMessage({ type: "error", code: error?.code || "", text: error?.message || "SignalFlow could not load the hosted platform review state." });
     }
@@ -110,9 +115,12 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
         if (active) setBundle(null);
         return;
       }
-      setBusy("auto-prepare");
       setMessage(null);
-      await reload();
+      setBusy((current) => current === "auto-prepare" ? "" : current);
+      const current = await reload();
+      if (!active || !current || assistantDraftMode
+        || current.variants.some(({ history }) => history.some((revision) => revision.assistantDraftProvenance))) return;
+      setBusy("auto-prepare");
       try {
         const result = await preparationClient.prepareContentPiece(contentPieceId);
         if (!active) return;
@@ -132,7 +140,7 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
     }
     void resumePreparation();
     return () => { active = false; };
-  }, [contentPieceId, preparationClient, reload]);
+  }, [contentPieceId, preparationClient, reload, assistantDraftMode]);
 
   useEffect(() => {
     if (!rows.length) {
@@ -226,6 +234,7 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
 
   const pending = rows.filter(({ variant, currentRevision }) => variant.status !== "omitted" && !currentRevision).length;
   const loading = !bundle;
+  const assistantDrafts = assistantDraftMode || rows.some(({ history }) => history.some((revision) => revision.assistantDraftProvenance));
   const automaticallyPreparing = busy === "auto-prepare";
 
   return (
@@ -233,18 +242,18 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
       <div className={styles.approvedState}>
         <div>
           <span>HOSTED CONTENT PIECE · DURABLE</span>
-          <strong>{automaticallyPreparing ? "SignalFlow is continuing preparation…" : loading ? "Loading canonical platform state…" : pending ? `${pending} destination draft${pending === 1 ? "" : "s"} still need recovery.` : "Current hosted drafts are available for exact review."}</strong>
+          <strong>{automaticallyPreparing ? "SignalFlow is continuing preparation…" : loading ? "Loading canonical platform state…" : pending ? `${pending} destination${pending === 1 ? "" : "s"} without a draft.` : "Current hosted drafts are available for exact review."}</strong>
           <p>Connected-source drafts, revisions, critic results and owner judgments are persisted on the server. Browser refresh does not become a new source of truth.</p>
           {requiredScreenshot && <p>Strategy media requirement: screenshot · {requiredScreenshot.reason || "Visible product proof is useful for this story."}</p>}
         </div>
-        {!loading && pending > 0 && !automaticallyPreparing && <button type="button" className={styles.generateButton} onClick={generateReady} disabled={Boolean(busy)}>{busy === "generate" ? "Generating…" : `Retry ${pending} draft${pending === 1 ? "" : "s"}`}</button>}
+        {!loading && pending > 0 && !automaticallyPreparing && !assistantDraftMode && <button type="button" className={styles.generateButton} onClick={generateReady} disabled={Boolean(busy)}>{busy === "generate" ? "Generating…" : assistantDrafts ? "Prepare remaining drafts and checks with model" : `Retry ${pending} draft${pending === 1 ? "" : "s"}`}</button>}
       </div>
 
       {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
 
       {!loading && (
         <div className={styles.draftStage}>
-          <div className={styles.subhead}><span>CONNECTED-SOURCE REVIEW · EXACT REVISIONS</span><p>SignalFlow runs exact evidence/authenticity checks automatically when the revision is judgment-ready. Required media is bound first; manual controls remain only as recovery.</p></div>
+          <div className={styles.subhead}><span>CONNECTED-SOURCE REVIEW · EXACT REVISIONS</span><p>{assistantDrafts ? "Run exact checks on your saved draft before approval. Each destination is reviewed separately." : "SignalFlow runs exact evidence/authenticity checks automatically when the revision is judgment-ready. Required media is bound first; manual controls remain only as recovery."}</p></div>
           {rows.length > 1 && (
             <nav className={styles.reviewNavigator} aria-label="Destination review navigation">
               <div className={styles.reviewNavList}>
@@ -313,10 +322,12 @@ export default function HostedPlatformDraftsPanel({ contentPiece, strategy = nul
                     )}
                     <HostedPlatformRevisionReviewPanel entry={entry} client={client} onChanged={reload} requiredMediaPending={requiredMediaPending} />
                   </div>
+                ) : assistantDrafts && ["planned", "failed"].includes(variant.status) ? (
+                  <HostedAssistantDraftForm client={client} contentPieceId={contentPieceId} variant={variant} onSaved={reload} />
                 ) : (
                   <div>
                     <p className={styles.draftPlaceholder}>{variant.status === "failed" ? "Generation failed for this destination. Other successful destination revisions remain intact." : "No durable generated revision exists yet."}</p>
-                    {!automaticallyPreparing && <button type="button" className={styles.generateButton} onClick={generateReady} disabled={Boolean(busy)}>{busy === "generate" ? "Generating…" : "Retry available drafts"}</button>}
+                    {!automaticallyPreparing && !assistantDrafts && <button type="button" className={styles.generateButton} onClick={generateReady} disabled={Boolean(busy)}>{busy === "generate" ? "Generating…" : "Retry available drafts"}</button>}
                   </div>
                 )}
               </article>

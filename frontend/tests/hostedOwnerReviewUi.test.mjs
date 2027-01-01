@@ -157,13 +157,21 @@ test("hosted approval sends the visible review ID and carries a stale review con
 test("hosted edit and approval pass the exact visible context to the application", async () => {
   const routeUrl = new URL("../app/api/platform-review/route.js", import.meta.url);
   const modules = new Map([
-    ["../_auth", "export function requireOwnerAccess() { return null; }"],
+    ["../_auth", `
+      export function requireOwnerAccess(request) {
+        return new URL(request.url).searchParams.has('locked') ? new Response(null, { status: 401 }) : null;
+      }
+    `],
     ["../../../lib/server/hostedPlatformReviewDependencies.mjs", `
       export function createProductionHostedPlatformReviewApplications() {
         return {
           workspaceId: 'fixture',
           contentPlanningRepository: { async get() { return null; } },
           generationApplication: {
+            async previewAssistantDraft(piece, variant) { return { piece, variant, previewToken: 'preview-pinned' }; },
+            async saveAssistantDraft(piece, variant, { previewToken, content }) {
+              return { piece, variant, previewToken, content, origin: 'assistant_supplied', status: 'review' };
+            },
             async regenerateVariant(variantId, { expectedCurrentRevisionId }) {
               if (expectedCurrentRevisionId !== 'competing-revision') {
                 throw Object.assign(new Error('Draft changed while generation was requested.'), { code: 'stale_generation_context' });
@@ -184,6 +192,9 @@ test("hosted edit and approval pass the exact visible context to the application
             async reviewExactRevision() { return { status: 'reviewed' }; },
           },
           reviewApplication: {
+            async reviewRevision() {
+              throw Object.assign(new Error('provider internal fixture details'), { status: 503, code: 'inference_route_unavailable' });
+            },
             async getReviewBundle() {
               return { revision: { platformVariantRevisionId: 'current-revision' }, isCurrent: true, approvalValid: true };
             },
@@ -229,7 +240,7 @@ test("hosted edit and approval pass the exact visible context to the application
   } finally {
     hooks.deregister();
   }
-  const request = (overrides) => POST(new Request("http://localhost/api/platform-review", {
+  const request = (overrides, suffix = "") => POST(new Request("http://localhost/api/platform-review" + suffix, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -241,6 +252,29 @@ test("hosted edit and approval pass the exact visible context to the application
       ...overrides,
     }),
   }));
+
+  const draftPreview = "/api/platform-review?contentPieceId=piece-current&assistantDraftVariantId=fixture-variant";
+  assert.equal((await GET(new Request("http://localhost" + draftPreview + "&locked=1"))).status, 401);
+  const preview = await GET(new Request("http://localhost" + draftPreview));
+  assert.deepEqual((await preview.json()).assistantDraft, { piece: "piece-current", variant: "fixture-variant", previewToken: "preview-pinned" });
+
+  const draft = { action: "save_assistant_draft", contentPieceId: "piece-current", previewToken: "preview-pinned", content: "Assistant-supplied fixture." };
+  assert.equal((await request(draft, "?locked=1")).status, 401);
+  const saved = await request(draft);
+  assert.equal(saved.status, 200);
+  const savedDraft = await saved.json();
+  assert.equal(savedDraft.revision.origin, "assistant_supplied");
+  assert.equal(savedDraft.revision.status, "review");
+  assert.equal(savedDraft.revision.previewToken, "preview-pinned");
+  assert.equal("autoReview" in savedDraft, false);
+  assert.equal("approval" in savedDraft, false);
+
+  const unavailable = await request({ action: "review_revision" });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), {
+    ok: false, code: "inference_route_unavailable",
+    error: "Configure a model route in Settings to run checks or prepare drafts, then try again.",
+  });
 
   const mismatched = await request({ platformVariantRevisionId: "historical-revision" });
   assert.equal(mismatched.status, 409);

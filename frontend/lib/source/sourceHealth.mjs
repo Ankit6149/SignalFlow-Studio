@@ -160,18 +160,19 @@ export function createSourceHealthReport({
 
   if (text(repoUrl)) {
     const validRepository = Boolean(parseGitHubUrl(text(repoUrl)));
+    const readableRepository = Boolean(text(repoContext?.rawContext));
     entries.push(Object.freeze({
       kind: "repository",
       status: !validRepository
         ? SOURCE_HEALTH_ENTRY_STATUSES.INVALID
-        : repoContext
+        : readableRepository
           ? SOURCE_HEALTH_ENTRY_STATUSES.USABLE
           : verificationComplete
             ? SOURCE_HEALTH_ENTRY_STATUSES.FAILED
             : SOURCE_HEALTH_ENTRY_STATUSES.NEEDS_VERIFICATION,
       issueCode: !validRepository
         ? "invalid_repository"
-        : repoContext
+        : readableRepository
           ? null
           : verificationComplete
             ? "repository_unavailable"

@@ -9,6 +9,7 @@ import {
 } from "../../frontend/lib/domain/sourceArtifacts.mjs";
 import { signalFlowRequest } from "./httpClient.mjs";
 import { campaignExecutionRegistry } from "./executionRegistry.mjs";
+import { executeWorkspaceTool, isWorkspaceTool, WORKSPACE_TOOLS } from "./workspaceTools.mjs";
 import { GENERATION_LIMITS } from "../../frontend/lib/package/generationLimits.mjs";
 import { validateGenerationInputs } from "../../frontend/lib/package/validatePackage.js";
 
@@ -159,12 +160,14 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "signalflow_get_review_bundle",
-    description: "Retrieve the canonical hosted review bundle for one ContentPiece through the same owner-authorized review service used by the web workspace.",
+    description: "Read the canonical hosted review bundle and the current revision IDs for one ContentPiece. Supply assistantDraftVariantId instead to preview the exact source and save token for an empty destination on an owner-approved plan.",
+    annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       required: ["contentPieceId"],
       properties: {
         contentPieceId: { type: "string", minLength: 1 },
+        assistantDraftVariantId: { type: "string", minLength: 1 },
       },
       additionalProperties: false,
     },
@@ -308,6 +311,23 @@ export const TOOL_DEFINITIONS = [
       additionalProperties: false,
     },
   },
+  ...WORKSPACE_TOOLS,
+  {
+    name: "signalflow_save_assistant_draft",
+    description: "After explicit owner confirmation, save one assistant-written text draft in an empty LinkedIn or X destination on an approved workspace plan. Use the exact previewToken from signalflow_get_review_bundle with assistantDraftVariantId. The saved draft is unapproved and requires the workspace’s exact checks and owner judgment.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      required: ["contentPieceId", "platformVariantId", "previewToken", "content"],
+      properties: {
+        contentPieceId: { type: "string", minLength: 1 },
+        platformVariantId: { type: "string", minLength: 1 },
+        previewToken: { type: "string", pattern: "^[a-f0-9]{64}$" },
+        content: { type: "string", minLength: 1, maxLength: 3000 },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function textContent(text) {
@@ -363,6 +383,8 @@ function canonicalizeMcpSources(args = {}) {
 }
 
 export async function executeTool(name, args = {}, options = {}) {
+  if (isWorkspaceTool(name)) return executeWorkspaceTool(name, args, options);
+
   if (name === "signalflow_capabilities") {
     const raw = await signalFlowRequest("/api/capabilities", options);
     const data = parseCapabilitySnapshot(raw);
@@ -620,26 +642,37 @@ export async function executeTool(name, args = {}, options = {}) {
     }
   }
 
-  if (name === "signalflow_get_review_bundle") {
+  if (name === "signalflow_get_review_bundle" || name === "signalflow_save_assistant_draft") {
     const contentPieceId = requireString(args.contentPieceId, "contentPieceId");
+    const save = name === "signalflow_save_assistant_draft";
+    const query = new URLSearchParams({ contentPieceId });
+    if (!save && args.assistantDraftVariantId !== undefined) {
+      query.set("assistantDraftVariantId", requireString(args.assistantDraftVariantId, "assistantDraftVariantId"));
+    }
+    const body = save ? {
+      action: "save_assistant_draft",
+      contentPieceId,
+      platformVariantId: requireString(args.platformVariantId, "platformVariantId"),
+      previewToken: requireString(args.previewToken, "previewToken"),
+      content: requireString(args.content, "content"),
+    } : null;
     try {
       const data = await signalFlowRequest(
-        `/api/platform-review?contentPieceId=${encodeURIComponent(contentPieceId)}`,
-        { ...options, timeoutMs: 30000 },
+        save ? "/api/platform-review" : `/api/platform-review?${query}`,
+        { ...options, ...(save ? { method: "POST", body } : {}), timeoutMs: 30000, redirect: "error" },
       );
       const variantCount = Array.isArray(data.bundle?.variants) ? data.bundle.variants.length : 0;
-      return {
-        content: textContent(
-          `SignalFlow retrieved review bundle ${contentPieceId} with ${variantCount} destination variant${variantCount === 1 ? "" : "s"}.`,
-        ),
-        structuredContent: data,
-        isError: false,
-      };
+      const message = save
+        ? `SignalFlow saved unapproved revision ${data.revision.platformVariantRevisionId}.`
+        : data.assistantDraft
+          ? `SignalFlow loaded the exact source for ${data.assistantDraft.destination}. Saving requires owner confirmation.`
+          : `SignalFlow retrieved review bundle ${contentPieceId} with ${variantCount} destination variant${variantCount === 1 ? "" : "s"}.`;
+      return { content: textContent(message), structuredContent: data, isError: false };
     } catch (error) {
       if (error?.signalFlowData && typeof error.signalFlowData === "object") {
         const structured = error.signalFlowData;
         return {
-          content: textContent(structured.error || "SignalFlow could not retrieve this review bundle."),
+          content: textContent(structured.error || "SignalFlow could not complete the workspace draft request."),
           structuredContent: structured,
           isError: true,
         };

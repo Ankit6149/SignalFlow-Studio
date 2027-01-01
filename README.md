@@ -565,6 +565,31 @@ Then follow the [browser-local GP1 quickstart](#try-the-browser-local-gp1-loop-a
 
 Copy `frontend/.env.example` to `frontend/.env.local` and configure the chosen provider. Never commit credentials or prefix server secrets with `NEXT_PUBLIC_`.
 
+### Use one workspace from the browser and MCP
+
+Open **Capture** on your owner deployment, choose **Save to workspace**, then
+use `signalflow_list_workspace_thoughts` in an [MCP client connected to that
+same origin](mcp/README.md). Both actions use shared storage and run no model.
+Opening the first Plan for a thought or preparing new drafts requires a
+configured model route. Follow the [public GitHub walkthrough](docs/WORKSPACE_THOUGHTS.md#start-with-public-github-evidence)
+to keep the link with the drafted observation.
+
+For a new deployment, shared storage needs a Neon connection string. The
+current database adapter sends SQL over Neon's HTTP interface. A plain local
+PostgreSQL server only exposes the native PostgreSQL protocol. Set
+`DATABASE_URL` and `SIGNALFLOW_ACCESS_KEY` in the server's private environment,
+and set `NEXTAUTH_URL` to the origin you'll open in the browser. If you keep
+that configuration in `frontend/.env.local`, apply the schema from `frontend`
+before starting the app:
+
+```bash
+node --env-file=.env.local scripts/migrate-database.mjs
+```
+
+Use the server's configured owner access key to unlock the browser. The MCP
+process uses its own private copy of that same key. [Workspace workflow and
+acceptance details](docs/WORKSPACE_THOUGHTS.md).
+
 ## Verification
 
 Frontend:

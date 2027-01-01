@@ -50,7 +50,7 @@
 .revisionButton strong { font-size: .57rem; }
 .revisionButton small { color: #8b8478; font-size: .5rem; }
 .revisionButton[data-selected="true"] { border-color: rgba(139,106,40,.42); background: rgba(238,227,201,.28); }
-.revisionButton[data-current="true"] strong::after { content: " · live"; color: #7b5b20; font-weight: 650; }
+.revisionButton[data-current="true"] strong { color: #7b5b20; font-weight: 650; }
 
 .selection { border: 1px solid rgba(23,23,20,.09); border-radius: .5rem; background: rgba(255,253,248,.58); }
 .selectionHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: .7rem .75rem; border-bottom: 1px solid rgba(23,23,20,.07); }

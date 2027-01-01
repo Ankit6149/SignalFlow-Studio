@@ -12,14 +12,13 @@ import {
   TRANSFER_STATUSES,
 } from "../lib/transfer/transferApplication.mjs";
 import {
+  BROWSER_LIBRARY_WORKSPACE_ID,
   createInitialTransferState,
   selectTransferView,
   transferReducer,
 } from "../lib/transfer/transferState.mjs";
 
 const LIBRARY_KEY = "signalflow_recovery_library";
-const LOCAL_WORKSPACE_ID = "local-browser";
-
 const STATUS_LABELS = Object.freeze({
   idle: "Ready",
   ready: "Ready to restore",
@@ -373,7 +372,7 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
           <p className="portable-transfer__eyebrow">Backup & move</p>
           <h2 id="portable-transfer-title">Keep a copy of your campaigns or move them safely.</h2>
           <p>
-            Download selected campaigns and assets, or restore them later. Private credentials and local-only paths stay out of the backup.
+            Back up selected campaigns, asset records, and any files saved in this library. Private credentials and local-only paths stay out of the backup.
           </p>
         </div>
 
@@ -442,9 +441,9 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
             <div className="portable-transfer-manifest" aria-label="Prepared backup summary">
               <div className="portable-transfer-metrics">
                 <div><strong>{preparedManifest.campaignCount}</strong><span>campaigns</span></div>
-                <div><strong>{preparedManifest.assetCount}</strong><span>assets</span></div>
+                <div><strong>{preparedManifest.assetCount}</strong><span>asset records</span></div>
                 <div><strong>{preparedManifest.sourceArtifactCount}</strong><span>source records</span></div>
-                <div><strong>{formatBytes(preparedManifest.estimatedAssetBytes)}</strong><span>files included</span></div>
+                <div><strong>{formatBytes(preparedManifest.estimatedAssetBytes)}</strong><span>file data included</span></div>
               </div>
               <div className="portable-transfer-integrity">
                 <details><summary>Details</summary>
@@ -500,7 +499,7 @@ export default function PortableTransferPanel({ campaigns = [], onLibraryChanged
                 onChange={(event) => void changeDestination(event.target.value)}
                 disabled={view.busy}
               >
-                <option value={LOCAL_WORKSPACE_ID}>This browser library</option>
+                <option value={BROWSER_LIBRARY_WORKSPACE_ID}>This browser library</option>
               </select>
               <small>This version of SignalFlow restores into this browser's library.</small>
             </label>

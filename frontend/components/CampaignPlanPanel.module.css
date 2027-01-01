@@ -786,7 +786,7 @@ body .ideaBlock strong {
   margin-top: 0.65rem;
 }
 
-.draftContent ol {
+.draftContent > ol {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -794,14 +794,14 @@ body .ideaBlock strong {
   gap: 0.55rem;
 }
 
-.draftContent li {
+.draftContent > ol > li {
   display: grid;
   grid-template-columns: 1.35rem minmax(0, 1fr);
   gap: 0.5rem;
   align-items: start;
 }
 
-.draftContent li b {
+.draftContent > ol > li b {
   width: 1.2rem;
   height: 1.2rem;
   display: grid;
@@ -812,7 +812,7 @@ body .ideaBlock strong {
   font-size: 0.5rem;
 }
 
-.draftContent li p,
+.draftContent > ol > li p,
 .draftPlaceholder {
   margin: 0;
   color: #5f5a50;

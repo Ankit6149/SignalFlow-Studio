@@ -59,7 +59,9 @@ export function evaluateProviderReadiness({ provider, apiKey = "", baseUrl = "",
   if (serverConfigured) {
     return {
       ready: true,
-      reason: "Configured securely on the SignalFlow server.",
+      reason: LOCAL_PROVIDERS.has(id)
+        ? String(status.reason || "A local endpoint is available to try. Test its connection before generating.")
+        : "Configured securely on the SignalFlow server.",
       source: "server",
     };
   }

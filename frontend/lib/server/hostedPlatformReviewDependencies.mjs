@@ -66,9 +66,11 @@ export function createProductionHostedPlatformReviewApplications({
     contentPlanningRepository,
     contentOpportunityRepository: opportunityCore.contentOpportunityRepository,
     contentSignalRepository: opportunityCore.contentSignalRepository,
+    projectContextRepository: opportunityCore.projectContextRepository,
     identityApplication,
     inferenceAdapter,
     workspaceId,
+    userId,
     clock,
     idService,
   });

@@ -253,6 +253,7 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   assert.ok(opportunity.recommendedAngleId, "high-confidence preparation must retain its explicit recommended angle provenance");
   const recommendedAngle = opportunity.candidateAngles.find((item) => item.angleId === opportunity.recommendedAngleId);
   assert.equal(recommendedAngle?.title, "Architecture boundary");
+  assert.equal(opportunity.selectedAngleId, null);
 
   const planningRepository = createBrowserContentPlanningRepository({ getStorage });
   const planning = await planningRepository.list();
@@ -260,6 +261,7 @@ test("Golden Path 1 proves thought → recommendation → production → correct
   const piece = planning.find((item) => item.kind === "ContentPiece");
   const variants = planning.filter((item) => item.kind === "PlatformVariant");
   assert.equal(strategy.status, "approved");
+  assert.equal(strategy.approvalOrigin, "autopilot_policy");
   assert.equal(strategy.selectedAngle.title, "Architecture boundary");
   assert.ok(piece?.contentPieceId);
   assert.deepEqual(new Set(variants.map((item) => item.destination)), new Set(["linkedin", "x"]));

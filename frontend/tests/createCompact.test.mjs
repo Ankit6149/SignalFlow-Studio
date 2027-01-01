@@ -68,7 +68,7 @@ test("destinations stage has no CSS module and keeps provider gating", () => {
 
 test("review stage keeps its export and approval copy", () => {
   assert.match(reviewStage, /import styles from "\.\/ReviewStage\.module\.css"/);
-  assert.match(reviewStage, /Take the full campaign with you/);
+  assert.match(reviewStage, /Export campaign drafts/);
   assert.doesNotMatch(reviewStage, /style=\{\{[^}]*fontSize/);
 });
 

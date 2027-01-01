@@ -9,6 +9,9 @@ import { createBrowserContentOpportunityRepository } from "../infrastructure/con
 import { createBrowserContentSignalRepository } from "../infrastructure/contentSignalAdapters.mjs";
 import { createBrowserIdentityRepository } from "../infrastructure/identityAdapters.mjs";
 import { createBrowserNarrativeMemoryRepository } from "../infrastructure/narrativeMemoryAdapters.mjs";
+import { createBrowserExactMediaPreviewAdapter } from "../infrastructure/browserExactMediaPreviewAdapter.mjs";
+import { buildCarouselReviewZip } from "../export/carouselReviewZip.mjs";
+import { buildCarouselReviewPdf } from "../export/carouselReviewPdf.mjs";
 import { createBrowserInferenceAdapter } from "../infrastructure/browserInferenceAdapter.mjs";
 import { createSystemIdService } from "../domain/ports.mjs";
 
@@ -51,7 +54,9 @@ export function createBrowserPlatformReviewApplication({
     clock,
     idService: sharedIds,
   });
+  const carouselAssets = createBrowserExactMediaPreviewAdapter({ getStorage, workspaceId });
   const reviewApplication = createPlatformReviewApplication({
+    carouselAssets,
     contentPlanningRepository: planningRepository,
     contentReviewRepository: createBrowserContentReviewRepository({ getStorage, key: reviewKey }),
     contentOpportunityRepository: createBrowserContentOpportunityRepository({ getStorage, key: opportunityKey }),
@@ -66,10 +71,27 @@ export function createBrowserPlatformReviewApplication({
     clock,
     idService: sharedIds,
   });
-  return withStyleLearningReview({
+  const decorated = withStyleLearningReview({
     reviewApplication,
     contentPlanningRepository: planningRepository,
     styleMemoryApplication,
     clock,
+  });
+  return Object.freeze({
+    ...decorated,
+    listCarouselAssets: carouselAssets.listCarouselAssets,
+    bindCurrentCarousel: reviewApplication.bindCurrentCarousel,
+    async exportCurrentCarousel(platformVariantId, revisionId) {
+      const carousel = await reviewApplication.readCurrentCarousel(platformVariantId, revisionId);
+      const archive = await buildCarouselReviewZip(carousel);
+      await reviewApplication.readCurrentCarousel(platformVariantId, revisionId);
+      return archive;
+    },
+    async exportCheckedCarouselPdf(platformVariantId, revisionId, expectedReviewId) {
+      const carousel = await reviewApplication.readCheckedCarousel(platformVariantId, revisionId, expectedReviewId);
+      const pdf = await buildCarouselReviewPdf(carousel);
+      await reviewApplication.readCheckedCarousel(platformVariantId, revisionId, expectedReviewId);
+      return pdf;
+    },
   });
 }

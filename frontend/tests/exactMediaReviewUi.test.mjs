@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createBrowserExactMediaPreviewAdapter } from "../lib/infrastructure/browserExactMediaPreviewAdapter.mjs";
+import { CAROUSEL_PAGE_ROLES, normalizePlatformVariantMediaBindings } from "../lib/domain/platformVariantRevisions.mjs";
 import { normalizeAsset } from "../lib/domain/sourceArtifacts.mjs";
 import { createBrowserAssetRepository, createBrowserBlobStorage } from "../lib/infrastructure/transferAdapters.mjs";
 
@@ -58,6 +59,51 @@ test("browser exact media preview resolves only the bound immutable AssetVersion
   );
 });
 
+test("carousel binding accepts seven ordered, different exact assets and rejects gaps or invented hashes", () => {
+  const pages = CAROUSEL_PAGE_ROLES.map((role, index) => ({
+    role, assetId: `asset-${index}`, assetVersionId: `version-${index}`, contentHash: `sha256:${"a".repeat(64)}`,
+  }));
+  assert.deepEqual(normalizePlatformVariantMediaBindings([...pages].reverse()).map(({ role }) => role), CAROUSEL_PAGE_ROLES);
+  assert.throws(() => normalizePlatformVariantMediaBindings([pages[0], pages[2]]), /consecutive/);
+  assert.throws(() => normalizePlatformVariantMediaBindings([{ ...pages[0], role: " CAROUSEL_PAGE_1 " }]), /two to seven/);
+  assert.throws(() => normalizePlatformVariantMediaBindings([pages[0], { ...pages[1], assetId: pages[0].assetId }]), /distinct assets/);
+  assert.throws(() => normalizePlatformVariantMediaBindings([pages[0], { ...pages[1], role: "primary_visual" }]), /cannot mix/);
+  assert.throws(() => normalizePlatformVariantMediaBindings([pages[0], { ...pages[1], contentHash: "unknown" }]), /pin the hash/);
+});
+
+test("carousel accepts a restored Library PNG but denies other workspace reads and substituted bytes", async () => {
+  const { storage, asset, adapter } = await seededPreview();
+  const getStorage = () => storage;
+  const assets = createBrowserAssetRepository({ getStorage });
+  const blobs = createBrowserBlobStorage({ getStorage });
+  const png = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKSUAAAAASUVORK5CYII=", "base64"));
+  const restored = await assets.upsert(normalizeAsset({
+    ...asset, assetId: "restored", assetVersionId: "restored-version", byteSize: png.length,
+    workspaceId: "local-browser", transferProvenance: { destinationWorkspaceId: "local-browser" },
+    privacy: { classification: "public", exportAllowed: true },
+    storageRef: { provider: "browser", blobId: "restored-blob" },
+  }));
+  await blobs.put(restored.blobId, png);
+  assert.equal((await adapter.listCarouselAssets()).some(({ assetId }) => assetId === restored.assetId), true);
+  const binding = { assetId: restored.assetId, assetVersionId: restored.assetVersionId };
+  await assert.rejects(adapter.readExact(binding), { code: "cross_workspace_preview" });
+  const page = await adapter.readExact({ ...binding, requireCarouselPng: true });
+  assert.deepEqual([page.width, page.height], [1, 1]);
+  const exact = { ...binding, role: CAROUSEL_PAGE_ROLES[0], contentHash: page.contentHash };
+  assert.deepEqual((await adapter.readExact(exact)).bytes, png);
+  await assert.rejects(
+    createBrowserExactMediaPreviewAdapter({ getStorage, workspaceId: "other" }).readExact(exact),
+    { code: "cross_workspace_preview" },
+  );
+  const changed = png.slice();
+  changed[changed.length - 1] ^= 1;
+  await blobs.put(restored.blobId, changed);
+  await assert.rejects(adapter.readExact(exact), { code: "carousel_asset_changed" });
+  await assets.upsert(normalizeAsset({ ...restored, privacy: { classification: "device_private", exportAllowed: false } }));
+  assert.equal((await adapter.listCarouselAssets()).some(({ assetId }) => assetId === restored.assetId), false);
+  await assert.rejects(adapter.readExact(exact), { code: "carousel_asset_unavailable" });
+});
+
 test("Plan exact review renders bound media and blocks approval when exact preview is unresolved", () => {
   const source = fs.readFileSync(path.join(ROOT, "components", "PlatformReviewPanel.js"), "utf8");
   assert.match(source, /ExactMediaRevisionPreview/);
@@ -74,6 +120,13 @@ test("exact media preview accepts an injected runtime adapter while preserving t
   assert.match(preview, /const adapter = previewAdapter \? assertPreviewAdapter\(previewAdapter\) : localAdapter/);
   assert.match(preview, /typeof adapter\.readExact !== "function"/);
   assert.doesNotMatch(preview, /SIGNALFLOW_PUBLIC_HOSTED|NEXT_PUBLIC_/);
+});
+
+test("exact media review withholds visibility receipts until all images decode", () => {
+  const preview = fs.readFileSync(path.join(ROOT, "components", "ExactMediaRevisionPreview.js"), "utf8");
+  assert.match(preview, /for \(const binding of mediaBindings\)[\s\S]*?await image\.decode\(\)[\s\S]*?items\.push[\s\S]*?ready: true, status: "ready", visibleMedia: visibleMedia\(items\)/);
+  assert.match(preview, /code: "preview_image_decode_failed"/);
+  assert.match(preview, /ready: false, status: "unavailable"[\s\S]*visibleMedia: \[\]/);
 });
 
 test("text-only Plan review keeps the empty media input referentially stable", () => {

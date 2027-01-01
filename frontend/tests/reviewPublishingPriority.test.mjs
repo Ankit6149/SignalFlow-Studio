@@ -23,7 +23,7 @@ test("review keeps live publishing secondary to save/copy/export handoff", async
   assert.match(review, /Copy draft/);
   assert.match(review, /Save changes|Save locally/);
   assert.match(review, /Copy & open/);
-  assert.match(reviewStage, /Take the full campaign with you/);
+  assert.match(reviewStage, /Export campaign drafts/);
 });
 
 test("direct publishing is a deliberate exact-revision action", async () => {

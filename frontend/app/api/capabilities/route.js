@@ -34,10 +34,13 @@ export function buildProviderCapabilities({ profile, isOwner, providerStatus = g
         const ownerOnly = OWNER_ONLY_PROVIDERS.has(id);
         const available = !ownerOnly || isOwner;
         const configured = Boolean(provider.configured && canUseServerCredentials && available);
-        const requiresBaseUrl = LOCAL_PROVIDERS.has(id) && publicHosted && !configured;
+        const localEndpoint = LOCAL_PROVIDERS.has(id);
+        const requiresBaseUrl = localEndpoint && publicHosted && !configured;
         const reason = available
           ? configured
-            ? `${provider.label} is configured securely for this session.`
+            ? localEndpoint
+              ? `${provider.label} has an endpoint option. Test its connection before generating.`
+              : `${provider.label} is configured securely for this session.`
             : provider.supportsTemporaryKey
               ? `${provider.label} is available with a temporary personal key.`
               : requiresBaseUrl

@@ -55,7 +55,8 @@ test("first-run Create copy drops route, credential, and diagnostics jargon", as
   assert.match(destinations, /This workspace's model isn't available to you right now/);
   assert.match(destinations, /Add something to write from, and pick at least one platform\./);
   assert.match(source, /Remove links that contain passwords or keys, and fix any broken links\./);
-  assert.match(source, /images are kept as attachments, not read/);
+  assert.match(source, /Images add source references only/);
+  assert.match(review, /Export draft text and campaign details\. Keep image files separately\./);
   assert.match(review, /things? to write from|thing\{sourceSignals/);
   assert.match(review, /Try again once\. If it keeps failing, switch model in step 2\./);
   assert.match(review, /Details for support/);

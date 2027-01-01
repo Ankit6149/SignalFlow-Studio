@@ -225,3 +225,8 @@ export function reviewAllowsApproval(reviewInput) {
   const review = normalizePlatformVariantReview(reviewInput);
   return review.overallVerdict !== REVIEW_VERDICTS.BLOCK;
 }
+
+export function reviewAllowsCarouselPdf(review) {
+  return Boolean(review && [review.overallVerdict, review.evidence?.verdict, review.authenticity?.verdict]
+    .every((verdict) => verdict === REVIEW_VERDICTS.PASS || verdict === REVIEW_VERDICTS.WARN));
+}

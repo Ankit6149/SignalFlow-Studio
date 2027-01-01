@@ -156,6 +156,7 @@ test("all twelve destinations receive current and structured files", async () =>
   }
 
   assert.equal(await zip.file("drafts/linkedin.txt").async("string"), "Edited LinkedIn copy that is authoritative.");
+  assert.match(await zip.file("README.md").async("string"), /Keep original image files separately from this text export\./);
   assert.match(await zip.file("drafts/tiktok.txt").async("string"), /Status: failed/);
   assert.match(await zip.file("drafts/tiktok.txt").async("string"), /Provider did not return a TikTok draft/);
 });

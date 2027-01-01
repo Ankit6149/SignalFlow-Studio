@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserPlatformReviewApplication } from "../lib/application/browserPlatformReviewApplication.mjs";
 import { createBrowserPlatformGenerationApplication } from "../lib/application/browserPlatformGenerationApplication.mjs";
 import { createBrowserPlatformChangeRequestApplication } from "../lib/application/browserPlatformChangeRequestApplication.mjs";
+import { reviewAllowsCarouselPdf } from "../lib/domain/platformVariantReviews.mjs";
 import ExactMediaRevisionPreview from "./ExactMediaRevisionPreview";
+import BrowserCarouselPanel from "./BrowserCarouselPanel";
 import RevisionHistoryPanel from "./RevisionHistoryPanel";
 import styles from "./PlatformReviewPanel.module.css";
 
@@ -65,9 +67,10 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
     workspaceId: LOCAL_WORKSPACE_ID,
   }), []);
 
+  const revisionId = revision.platformVariantRevisionId;
   const handleMediaPreviewState = useCallback((next) => {
-    setMediaPreviewState(next);
-  }, []);
+    setMediaPreviewState({ ...next, revisionId });
+  }, [revisionId]);
 
   const reload = useCallback(async () => {
     if (!variant?.platformVariantId || !revision?.platformVariantRevisionId) return;
@@ -166,7 +169,7 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
   }
 
   async function approve() {
-    if (mediaPreviewState.required && !mediaPreviewState.ready) {
+    if (mediaApprovalBlocked) {
       setMessage({ type: "error", code: "exact_media_preview_required", text: "SignalFlow cannot approve a media-bound revision until the exact AssetVersion is visibly resolved in this review." });
       return;
     }
@@ -198,29 +201,38 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
     }
   }
 
-  const review = bundle.review;
+  const review = bundle.review?.platformVariantRevisionId === revisionId ? bundle.review : null;
   const precheckFindings = review ? [...(review.boundaryPrecheck?.blocked || []), ...(review.boundaryPrecheck?.warnings || [])] : [];
   const blocked = review?.overallVerdict === "block";
-  const approved = bundle.approvalValid;
+  const currentBundle = bundle.revision?.platformVariantRevisionId === revisionId;
+  const approved = currentBundle && bundle.approvalValid;
+  const sourceChanged = currentBundle && bundle.sourceCurrent === false;
   const rejected = bundle.decision?.decision === "rejected" && bundle.decision?.platformVariantRevisionId === revision.platformVariantRevisionId;
-  const mediaApprovalBlocked = Boolean(revision.mediaBindings?.length && !mediaPreviewState.ready);
+  const pdfReviewId = currentBundle && bundle.isCurrent && bundle.planningCurrent && !rejected && reviewAllowsCarouselPdf(review)
+    ? review.platformVariantReviewId : null;
+  const previewReady = mediaPreviewState.revisionId === revisionId && mediaPreviewState.ready;
+  const mediaApprovalBlocked = Boolean(revision.mediaBindings?.length && !previewReady);
 
   return (
     <div className={styles.reviewPanel}>
       {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role="status">{message.text}</div>}
 
-      <ExactMediaRevisionPreview mediaBindings={revision.mediaBindings} onPreviewState={handleMediaPreviewState} />
+      <ExactMediaRevisionPreview mediaBindings={revision.mediaBindings} key={`preview:${revisionId}`} onPreviewState={handleMediaPreviewState} />
+      {sourceChanged && <p role="status" className={styles.reviewGate}>The source changed. Reopen the current opportunity and review its evidence before using this draft.</p>}
+      <BrowserCarouselPanel key={`carousel:${revisionId}`} variant={variant} revision={revision} application={reviewApplication}
+        onChanged={onChanged} previewReady={previewReady} disabled={Boolean(busy) || sourceChanged}
+        pdfReviewId={pdfReviewId} rejected={rejected} />
 
       {!review ? (
         <div className={styles.reviewGate}>
           <div><span>QUALITY GATE</span><p>Run factual/evidence and authenticity checks on revision {revision.revisionNumber} before approval{revision.mediaBindings?.length ? "; the exact visual above remains part of this same immutable revision" : ""}.</p></div>
-          <button type="button" onClick={runChecks} disabled={Boolean(busy)}>{busy === "review" ? "Checking…" : "Run checks"}</button>
+          <button type="button" onClick={runChecks} disabled={Boolean(busy) || sourceChanged}>{busy === "review" ? "Checking…" : "Run checks"}</button>
         </div>
       ) : (
         <div className={styles.reviewResults}>
           <div className={styles.resultHeader} data-verdict={review.overallVerdict}>
             <div><span>EXACT REVISION REVIEW</span><strong>{titleCase(review.overallVerdict)}</strong><p>Review {review.platformVariantReviewId.slice(-10)} · revision {revision.revisionNumber}{revision.mediaBindings?.length ? " · text + media" : ""}</p></div>
-            <button type="button" onClick={runChecks} disabled={Boolean(busy)}>{busy === "review" ? "Rechecking…" : "Re-run checks"}</button>
+            <button type="button" onClick={runChecks} disabled={Boolean(busy) || sourceChanged}>{busy === "review" ? "Rechecking…" : "Re-run checks"}</button>
           </div>
 
           {precheckFindings.length > 0 && (
@@ -272,7 +284,7 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
           </div>
           <div>
             {!approved && !rejected && <button type="button" onClick={() => setRejecting(true)} disabled={Boolean(busy)}>Reject</button>}
-            {approved ? <span className={styles.approvedBadge}>Approved · exact revision {revision.revisionNumber}</span> : rejected ? <span className={styles.rejectedBadge}>Rejected · exact revision {revision.revisionNumber}</span> : <button type="button" className={styles.approveButton} onClick={approve} disabled={Boolean(busy) || !review || blocked || mediaApprovalBlocked}>{busy === "approve" ? "Approving…" : mediaApprovalBlocked ? "Resolve exact media preview" : blocked ? "Resolve blockers first" : revision.mediaBindings?.length ? "Approve exact text + media" : "Approve exact revision"}</button>}
+            {approved ? <span className={styles.approvedBadge}>Approved · exact revision {revision.revisionNumber}</span> : rejected ? <span className={styles.rejectedBadge}>Rejected · exact revision {revision.revisionNumber}</span> : <button type="button" className={styles.approveButton} onClick={approve} disabled={Boolean(busy) || !review || blocked || mediaApprovalBlocked || sourceChanged}>{busy === "approve" ? "Approving…" : mediaApprovalBlocked ? "Resolve exact media preview" : blocked ? "Resolve blockers first" : revision.mediaBindings?.length ? "Approve exact text + media" : "Approve exact revision"}</button>}
           </div>
         </div>
       )}
@@ -280,6 +292,8 @@ export default function PlatformReviewPanel({ variant, revision, onChanged }) {
       <RevisionHistoryPanel
         variantId={variant.platformVariantId}
         currentRevisionId={revision.platformVariantRevisionId}
+        reviewId={review?.platformVariantReviewId}
+        decisionId={currentBundle ? bundle.decision?.platformVariantApprovalId : undefined}
         onChanged={onChanged}
         context="plan"
       />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserPlatformReviewApplication } from "../lib/application/browserPlatformReviewApplication.mjs";
 import styles from "./RevisionHistoryPanel.module.css";
 
@@ -60,11 +60,13 @@ function revisionLabel(history, revisionId, fallbackLength = 10) {
   return entry ? `r${entry.revision.revisionNumber}` : revisionId.slice(-fallbackLength);
 }
 
-export default function RevisionHistoryPanel({ variantId, currentRevisionId, onChanged, onStatus = null, context = "plan" }) {
+export default function RevisionHistoryPanel({ variantId, currentRevisionId, reviewId, decisionId, onChanged, onStatus = null, context = "plan" }) {
   const [history, setHistory] = useState([]);
   const [selectedId, setSelectedId] = useState(currentRevisionId || "");
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState(null);
+  const previousRevisionId = useRef(currentRevisionId);
+  const readSequence = useRef(0);
 
   const application = useMemo(() => createBrowserPlatformReviewApplication({
     getStorage: () => window.localStorage,
@@ -78,22 +80,28 @@ export default function RevisionHistoryPanel({ variantId, currentRevisionId, onC
 
   const reload = useCallback(async ({ preserveSelection = true } = {}) => {
     if (!variantId) return;
+    const sequence = ++readSequence.current;
     try {
       const next = await application.getRevisionHistory(variantId);
+      if (sequence !== readSequence.current) return;
       setHistory(next);
       setSelectedId((current) => {
         if (preserveSelection && next.some((entry) => entry.revision.platformVariantRevisionId === current)) return current;
         return next.find((entry) => entry.isCurrent)?.revision.platformVariantRevisionId || next[0]?.revision.platformVariantRevisionId || "";
       });
     } catch (error) {
-      publishStatus({ type: "error", text: error?.message || "SignalFlow could not load revision history." });
+      if (sequence === readSequence.current) {
+        publishStatus({ type: "error", text: error?.message || "SignalFlow could not load revision history." });
+      }
     }
   }, [application, publishStatus, variantId]);
 
   useEffect(() => {
-    setSelectedId(currentRevisionId || "");
-    reload({ preserveSelection: false });
-  }, [currentRevisionId, reload]);
+    const preserveSelection = previousRevisionId.current === currentRevisionId;
+    previousRevisionId.current = currentRevisionId;
+    reload({ preserveSelection });
+    return () => { readSequence.current += 1; };
+  }, [currentRevisionId, decisionId, reload, reviewId]);
 
   const selected = history.find((entry) => entry.revision.platformVariantRevisionId === selectedId) || null;
   const current = history.find((entry) => entry.isCurrent) || null;

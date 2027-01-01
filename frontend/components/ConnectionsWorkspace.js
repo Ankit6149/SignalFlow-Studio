@@ -68,6 +68,21 @@ export default function ConnectionsWorkspace({
         </div>
       </section>
 
+      <section className="connector-readiness" aria-labelledby="mcp-setup-title">
+        <div className="connector-readiness__heading">
+          <h2 id="mcp-setup-title">MCP client</h2>
+        </div>
+        <details>
+          <summary>Set up a local MCP connection</summary>
+          <ol>
+            <li>In your MCP client, add a local stdio server. Use <code>node</code> with the absolute path to <code>mcp/server.mjs</code> in your SignalFlow checkout.</li>
+            <li>Set <code>SIGNALFLOW_BASE_URL</code> to this workspace’s origin. If owner access is locked, configure <code>SIGNALFLOW_ACCESS_KEY</code> in the client’s private environment. Keep it out of chat and tool arguments.</li>
+            <li>Restart the connection and run <code>signalflow_capabilities</code>, then <code>signalflow_list_workspace_thoughts</code>. Saved workspace thoughts appear in both clients.</li>
+          </ol>
+          <p>Read the Owner workspace guide in your MCP client for review and approved Copy. Approval stays in SignalFlow.</p>
+        </details>
+      </section>
+
       {!ownerSessionActive && (
         <section className="connector-unlock-cta" aria-label="Unlock owner session">
           <p>Connector status and Connect buttons stay hidden while the owner session is locked.</p>

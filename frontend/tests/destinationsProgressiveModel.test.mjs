@@ -74,3 +74,10 @@ test("model routing remains reachable but no longer permanently squeezes destina
   assert.match(decision, /data-stage="destinations"\] \.model-route-panel[\s\S]*width:\s*min\(100%, 58rem\)/);
   assert.doesNotMatch(decision, /data-stage="destinations"\] \.model-route-panel[^{]*\{[^}]*position:\s*fixed/s);
 });
+
+test("Create shows that connection testing is available without declaring an untested model ready", async () => {
+  const stage = await readFile(destinationsUrl, "utf8");
+  assert.match(stage, /providerReadiness\.ready \? "Can test" : "Setup needed"/);
+  assert.match(stage, /localEndpoint \? "Local endpoint option" : configured/);
+  assert.doesNotMatch(stage, /Ready for this campaign/);
+});

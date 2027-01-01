@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { ingestGitHubRepo } from "../lib/context/github.js";
 import { parseGitHubUrl } from "../lib/context/githubUrl.mjs";
 import {
   classifyRepositoryFile,
@@ -84,4 +85,42 @@ test("repository planning is deterministic, representative, and bounded", () => 
   assert.ok(first.diagnostics.selectedBytes <= 50000);
   assert.ok(first.diagnostics.skipped.some((item) => item.path.endsWith("hero.png")));
   assert.ok(first.diagnostics.skipped.some((item) => item.path.endsWith("huge.ts") && item.reason === "file_budget"));
+});
+
+test("GitHub ingestion keeps a missing explicit revision unavailable", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    return new Response(null, { status: 404 });
+  });
+
+  const result = await ingestGitHubRepo("https://github.com/owner/repo/tree/missing-ref");
+
+  assert.deepEqual(requests, ["https://api.github.com/repos/owner/repo/git/trees/missing-ref?recursive=1"]);
+  assert.equal(result.defaultBranch, "missing-ref");
+  assert.equal(result.rawContext, "");
+  assert.deepEqual(result.importantFiles, []);
+});
+
+test("GitHub file inventory does not count as evidence without readable text", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    if (url.includes("/git/trees/")) {
+      return Response.json({ tree: [{ type: "blob", path: "README.md", size: 10 }] });
+    }
+    return new Response("  ");
+  });
+
+  const result = await ingestGitHubRepo("https://github.com/owner/repo/tree/pinned");
+
+  assert.deepEqual(requests, [
+    "https://api.github.com/repos/owner/repo/git/trees/pinned?recursive=1",
+    "https://raw.githubusercontent.com/owner/repo/pinned/README.md",
+  ]);
+  assert.deepEqual(result.fileTreeSummary, ["README.md"]);
+  assert.deepEqual(result.importantFiles, []);
+  assert.deepEqual(result.sourceDiagnostics.failed, [{ path: "README.md", reason: "empty_file" }]);
+  assert.equal(result.rawContext, "");
+  assert.match(result.warnings.at(-1), /no readable file content/i);
 });

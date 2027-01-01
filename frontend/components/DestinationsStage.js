@@ -88,8 +88,8 @@ export default function DestinationsStage({
             <div className="model-route-panel__eyebrow">AI model</div>
             <h3>Which AI writes the drafts</h3>
           </div>
-          <span className={`model-route-status ${providerReadiness.ready ? "is-ready" : ""}`}>
-            {providerStatusLoading ? "Checking" : providerReadiness.ready ? "Ready" : "Setup needed"}
+          <span className="model-route-status">
+            {providerStatusLoading ? "Checking" : providerReadiness.ready ? "Can test" : "Setup needed"}
           </span>
         </header>
 
@@ -98,7 +98,7 @@ export default function DestinationsStage({
             <span>Current model</span>
             <strong>{provider.label}</strong>
           </div>
-          <small>{providerReadiness.ready ? "Ready for this campaign" : providerReadiness.reason}</small>
+          <small>{providerReadiness.reason}</small>
         </div>
 
         <div className="model-route-core">
@@ -134,7 +134,9 @@ export default function DestinationsStage({
           <div className="model-route-advanced__content">
             <div className="model-provider-grid" role="list" aria-label="Available model providers">
               {availableProviders.map((item) => {
-                const configured = Boolean(providerStatuses[item.id]?.configured);
+                const status = providerStatuses[item.id];
+                const configured = Boolean(status?.configured);
+                const localEndpoint = configured && status?.isLocal;
                 return (
                   <button
                     key={item.id}
@@ -145,8 +147,8 @@ export default function DestinationsStage({
                   >
                     <span>{item.label}</span>
                     <small
-                      className={configured ? "is-configured" : ""}
-                      aria-label={configured ? "Configured on server" : "Not configured on server"}
+                      className={configured && !localEndpoint ? "is-configured" : ""}
+                      aria-label={localEndpoint ? "Local endpoint option" : configured ? "Configured on server" : "Not configured on server"}
                     />
                   </button>
                 );
@@ -204,9 +206,11 @@ export default function DestinationsStage({
             {providerTest.status === "testing" ? "Testing…" : "Test connection"}
           </button>
         </div>
-        <p className={`model-route-message ${providerTest.status === "error" ? "is-error" : ""}`}>
-          {providerTest.status === "idle" ? providerReadiness.reason : providerTest.message}
-        </p>
+        {providerTest.status !== "idle" && (
+          <p className={`model-route-message ${providerTest.status === "error" ? "is-error" : ""}`} role="status">
+            {providerTest.message}
+          </p>
+        )}
         <p className="model-route-note">
           Temporary keys are sent only with this request. SignalFlow does not save them in the campaign library.
         </p>

@@ -1,7 +1,7 @@
 import { assertPort, createSystemClock, createSystemIdService } from "../domain/ports.mjs";
 import { stableStringify } from "../domain/contracts.mjs";
-import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
-import { normalizeContentSignal } from "../domain/contentSignals.mjs";
+import { normalizeContentOpportunity, opportunityInputFingerprint } from "../domain/contentOpportunities.mjs";
+import { canSaveHostedSignal, normalizeContentSignal } from "../domain/contentSignals.mjs";
 import {
   normalizeContentPiece,
   normalizeNarrativeStrategy,
@@ -14,8 +14,11 @@ import {
   createPlatformVariantRevision,
   markPlatformVariantGenerationFailed,
   normalizePlatformVariantRevision,
+  PLATFORM_VARIANT_REVISION_ORIGINS,
 } from "../domain/platformVariantRevisions.mjs";
 import { createInferenceTask, INFERENCE_TASK_TYPES } from "../inference/inferenceTasks.mjs";
+import { canUseAssistantDraftSource, staleAssistantDraftSource } from "../domain/assistantDraftSource.mjs";
+import { normalizeProjectContextSnapshot } from "../domain/projectContexts.mjs";
 import { normalizeProviderError, providerErrorPayload } from "../ai/providerErrors.mjs";
 
 function required(value, field) {
@@ -100,10 +103,12 @@ export function createPlatformGenerationApplication({
   contentPlanningRepository,
   contentOpportunityRepository,
   contentSignalRepository,
+  projectContextRepository = null,
   identityApplication,
   styleMemoryApplication = null,
   inferenceAdapter,
   workspaceId = "local-personal",
+  userId = null,
   clock = createSystemClock(),
   idService = createSystemIdService("signalflow"),
 } = {}) {
@@ -181,6 +186,127 @@ export function createPlatformGenerationApplication({
       || current.updatedAt !== expected.updatedAt) throw staleGeneration();
   }
 
+  async function assistantDraftContext(contentPieceId, platformVariantId) {
+    if (!userId || typeof plans.replaceVariantIfUnchanged !== "function") {
+      throw Object.assign(new Error("Shared assistant draft intake is unavailable."), { status: 503, code: "assistant_draft_unavailable" });
+    }
+    const variant = await requireVariant(platformVariantId);
+    const piece = await requirePiece(contentPieceId);
+    const strategy = await requireStrategy(variant.narrativeStrategyId);
+    if (variant.contentPieceId !== piece.contentPieceId || piece.narrativeStrategyId !== strategy.narrativeStrategyId
+      || piece.opportunityId !== strategy.opportunityId || strategy.status !== STRATEGY_STATUSES.APPROVED
+      || strategy.approvalOrigin !== "owner"
+      || !strategy.destinationPlan.some(({ destination, decision }) => destination === variant.destination && decision !== "exclude")
+      || ![VARIANT_STATUSES.PLANNED, VARIANT_STATUSES.FAILED].includes(variant.status)
+      || variant.currentRevisionId || (await revisionsForVariant(variant.platformVariantId)).length) {
+      throw Object.assign(new Error("Choose an empty destination on an owner-approved plan. Existing drafts and in-progress generation stay intact."),
+        { status: 409, code: "assistant_draft_destination_unavailable" });
+    }
+    if (strategy.mediaRequirements.some(({ required, type }) => required && !["none", "text_only"].includes(type))) {
+      throw Object.assign(new Error("This plan requires media. Use the plan’s existing preparation path for this destination."),
+        { status: 409, code: "assistant_draft_media_required" });
+    }
+    const storedOpportunity = await opportunities.get(strategy.opportunityId);
+    const opportunity = storedOpportunity ? assertOwned(normalizeContentOpportunity(storedOpportunity)) : null;
+    const storedSignal = opportunity?.signalIds.length === 1 ? await signals.get(opportunity.signalIds[0]) : null;
+    const source = storedSignal ? assertOwned(normalizeContentSignal(storedSignal)) : null;
+    if (!canUseAssistantDraftSource(source, opportunity)
+      || opportunity.projectId !== strategy.projectId
+      || opportunity.selectedAngleId !== strategy.selectedAngle.angleId) throw staleAssistantDraftSource();
+
+    const selectedAngle = opportunity.selectedAngleId === "custom"
+      ? opportunity.customAngle
+      : opportunity.candidateAngles.find(({ angleId }) => angleId === opportunity.selectedAngleId);
+    if (!selectedAngle || ["title", "summary", "approach"].some((field) => selectedAngle[field] !== strategy.selectedAngle[field])) {
+      throw staleAssistantDraftSource();
+    }
+
+    let projectContext = null;
+    if (opportunity.projectContextSnapshotId) {
+      const stored = await projectContextRepository?.get(opportunity.projectContextSnapshotId);
+      if (!stored) throw staleAssistantDraftSource();
+      projectContext = assertOwned(normalizeProjectContextSnapshot(stored));
+      if (projectContext.projectId !== opportunity.projectId
+        || projectContext.projectContextSnapshotId !== opportunity.projectContextSnapshotId
+        || !canSaveHostedSignal(projectContext.privacyClass)) throw staleAssistantDraftSource();
+    }
+    let planBinding;
+    try { planBinding = JSON.parse(strategy.inputFingerprint); } catch { throw staleAssistantDraftSource(); }
+    if (planBinding?.opportunityId !== opportunity.opportunityId
+      || planBinding.opportunityFingerprint !== opportunity.inputFingerprint
+      || (planBinding.projectContext?.projectContextSnapshotId || null) !== opportunity.projectContextSnapshotId
+      || (planBinding.projectContext?.fingerprint || null) !== (projectContext?.fingerprint || null)
+      || opportunity.inputFingerprint !== opportunityInputFingerprint(source, projectContext)) throw staleAssistantDraftSource();
+
+    const snapshot = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(stableStringify({
+      variant, piece, strategy, opportunity, source, projectContextId: projectContext?.projectContextSnapshotId || null,
+    })));
+    const previewToken = Array.from(new Uint8Array(snapshot), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return { variant, piece, strategy, opportunity, source, projectContext, previewToken };
+  }
+
+  async function previewAssistantDraft(contentPieceId, platformVariantId) {
+    const { variant, piece, strategy, opportunity, source, projectContext, previewToken } = await assistantDraftContext(contentPieceId, platformVariantId);
+    return {
+      contentPieceId: piece.contentPieceId,
+      platformVariantId: variant.platformVariantId,
+      destination: variant.destination,
+      strategyRevision: strategy.strategyRevision,
+      opportunity: { opportunityId: opportunity.opportunityId, title: opportunity.title, angle: strategy.selectedAngle.title },
+      source: { ...minimizedSignal(source), sourceRevision: source.sourceRevision },
+      projectContext: projectContext ? { projectContextSnapshotId: projectContext.projectContextSnapshotId, repositoryRef: projectContext.repositoryRef } : null,
+      canonicalIntent: piece.canonicalIntent,
+      maxLength: variant.destination === "x" ? 280 : 3000,
+      previewToken,
+    };
+  }
+
+  async function saveAssistantDraft(contentPieceId, platformVariantId, { previewToken, content } = {}) {
+    const context = await assistantDraftContext(contentPieceId, platformVariantId);
+    const { variant, piece, strategy, opportunity, source } = context;
+    if (previewToken !== context.previewToken) throw staleAssistantDraftSource();
+    if (typeof content !== "string" || !content.trim()) throw new TypeError("Enter the draft text to save.");
+    if (content.trim().length > (variant.destination === "x" ? 280 : 3000)) throw new TypeError("The draft exceeds this destination’s character limit.");
+
+    const identity = await identityApplication.getActiveBundle({ platform: variant.destination, projectId: strategy.projectId || null });
+    if (!identity.identity || !identity.voice || !identity.boundary || !identity.platformExpression) {
+      throw Object.assign(new Error("Set up Voice for this destination before saving a workspace draft."), { code: "voice_profile_required" });
+    }
+    const identityContext = await identityApplication.createIdentityContextSnapshot({
+      platform: variant.destination,
+      projectId: strategy.projectId || null,
+      campaignInstructions: [`Preserve this approved core idea: ${strategy.coreIdea}`],
+    });
+    const clockTime = appClock.now();
+    const now = clockTime > variant.updatedAt ? clockTime : new Date(Date.parse(variant.updatedAt) + 1).toISOString();
+    const revision = normalizePlatformVariantRevision({
+      platformVariantRevisionId: appIds.create("variant-revision"),
+      workspaceId: ownerWorkspaceId,
+      platformVariantId: variant.platformVariantId,
+      contentPieceId: piece.contentPieceId,
+      narrativeStrategyId: strategy.narrativeStrategyId,
+      destination: variant.destination,
+      revisionNumber: 1,
+      strategyRevision: strategy.strategyRevision,
+      origin: PLATFORM_VARIANT_REVISION_ORIGINS.ASSISTANT_SUPPLIED,
+      format: "single_post",
+      content,
+      inputFingerprint: context.previewToken,
+      identityContextSnapshotId: identityContext.identityContextSnapshotId,
+      assistantDraftProvenance: {
+        suppliedBy: userId, suppliedAt: now,
+        opportunityId: opportunity.opportunityId, opportunityFingerprint: opportunity.inputFingerprint, opportunityUpdatedAt: opportunity.updatedAt,
+        sourceSignalId: source.signalId, sourceFingerprint: opportunityInputFingerprint(source), sourceUpdatedAt: source.updatedAt,
+      },
+      createdAt: now,
+    });
+    if (!await plans.replaceVariantIfUnchanged(variant, attachPlatformVariantRevision(variant, revision, now), revision, context)) {
+      throw Object.assign(new Error("The destination, plan, or source changed before the save. Open the current state before trying again."),
+        { status: 409, code: "stale_assistant_draft_context" });
+    }
+    return revision;
+  }
+
   async function generateVariant(platformVariantId, {
     refresh = false, expectedCurrentRevisionId, expectedFailureUpdatedAt, expectedGenerationUpdatedAt,
   } = {}) {
@@ -239,6 +365,10 @@ export function createPlatformGenerationApplication({
 
     const inputFingerprint = generationFingerprint({ strategy, contentPiece, variant, sourceSignal, identityBundle, styleMemory });
     const current = await currentRevisionForVariant(variant);
+    if (current?.assistantDraftProvenance && (!refresh || expectedCurrentRevisionId !== current.platformVariantRevisionId)) {
+      throw Object.assign(new Error("An assistant draft is already saved. Open the current revision to request explicit regeneration."),
+        { status: 409, code: "assistant_draft_destination_unavailable" });
+    }
     if (!refresh && !retryingInterrupted && current?.inputFingerprint === inputFingerprint && current.strategyRevision === strategy.strategyRevision) return current;
 
     const startedAt = appClock.now();
@@ -402,5 +532,7 @@ export function createPlatformGenerationApplication({
     generateReadyVariants,
     regenerateVariant,
     getGenerationBundle,
+    previewAssistantDraft,
+    saveAssistantDraft,
   };
 }

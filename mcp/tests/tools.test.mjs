@@ -23,6 +23,12 @@ test("MCP exposes blocking compatibility plus trackable campaign workflow tools"
       "signalflow_campaign_status",
       "signalflow_cancel_campaign",
       "signalflow_create_campaign",
+      "signalflow_list_workspace_thoughts",
+      "signalflow_save_workspace_thought",
+      "signalflow_list_workspace_opportunities",
+      "signalflow_get_workspace_plan",
+      "signalflow_get_approved_copy",
+      "signalflow_save_assistant_draft",
     ],
   );
 });
@@ -490,4 +496,38 @@ test("trackable campaign status fails safely for unknown job IDs", async () => {
 
   assert.equal(result.isError, true);
   assert.equal(result.structuredContent.code, "campaign_job_not_found");
+});
+
+test("MCP previews an assistant source and saves one exact unapproved draft through the owner review API", async () => {
+  const calls = [];
+  const previewToken = "a".repeat(64);
+  const options = {
+    env: { SIGNALFLOW_BASE_URL: "http://127.0.0.1:8372" },
+    async fetchImpl(url, request) {
+      calls.push({ url, method: request.method, body: request.body ? JSON.parse(request.body) : null });
+      const body = calls.length === 1
+        ? { ok: true, assistantDraft: { destination: "x", previewToken } }
+        : calls.length === 2
+          ? { ok: true, revision: { platformVariantRevisionId: "revision-assistant", status: "review", origin: "assistant_supplied" } }
+          : { ok: false, code: "owner_session_required", error: "Unlock owner access." };
+      return new Response(JSON.stringify(body), { status: calls.length <= 2 ? 200 : 401 });
+    },
+  };
+  const preview = await executeTool("signalflow_get_review_bundle", {
+    contentPieceId: "piece-safe", assistantDraftVariantId: "variant-x",
+  }, options);
+  assert.equal(preview.structuredContent.assistantDraft.previewToken, previewToken);
+  assert.equal(calls[0].url, "http://127.0.0.1:8372/api/platform-review?contentPieceId=piece-safe&assistantDraftVariantId=variant-x");
+  const args = { contentPieceId: "piece-safe", platformVariantId: "variant-x", previewToken, content: "The supplied draft." };
+  const saved = await executeTool("signalflow_save_assistant_draft", args, options);
+  assert.equal(saved.structuredContent.revision.origin, "assistant_supplied");
+  assert.match(saved.content[0].text, /saved unapproved revision/);
+  assert.deepEqual(calls[1], {
+    url: "http://127.0.0.1:8372/api/platform-review",
+    method: "POST",
+    body: { action: "save_assistant_draft", ...args },
+  });
+  const denied = await executeTool("signalflow_save_assistant_draft", args, options);
+  assert.equal(denied.isError, true);
+  assert.equal(denied.structuredContent.code, "owner_session_required");
 });

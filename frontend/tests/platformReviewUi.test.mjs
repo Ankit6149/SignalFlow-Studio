@@ -49,9 +49,10 @@ test("stale Plan judgment refreshes instead of acting on a newer unseen revision
 test("blocking review or unresolved exact media prevents approval while an unreviewed revision cannot be approved from the UI", async () => {
   const component = await source("../components/PlatformReviewPanel.js");
   assert.match(component, /const blocked = review\?\.overallVerdict === "block"/);
-  assert.match(component, /const mediaApprovalBlocked = Boolean\(revision\.mediaBindings\?\.length && !mediaPreviewState\.ready\)/);
-  assert.match(component, /if \(mediaPreviewState\.required && !mediaPreviewState\.ready\)/);
-  assert.match(component, /disabled=\{Boolean\(busy\) \|\| !review \|\| blocked \|\| mediaApprovalBlocked\}/);
+  assert.match(component, /const previewReady = mediaPreviewState\.revisionId === revisionId && mediaPreviewState\.ready/);
+  assert.match(component, /const mediaApprovalBlocked = Boolean\(revision\.mediaBindings\?\.length && !previewReady\)/);
+  assert.match(component, /if \(mediaApprovalBlocked\)/);
+  assert.match(component, /disabled=\{Boolean\(busy\) \|\| !review \|\| blocked \|\| mediaApprovalBlocked \|\| sourceChanged\}/);
   assert.match(component, /mediaApprovalBlocked \? "Resolve exact media preview" : blocked \? "Resolve blockers first" : revision\.mediaBindings\?\.length \? "Approve exact text \+ media" : "Approve exact revision"/);
 });
 

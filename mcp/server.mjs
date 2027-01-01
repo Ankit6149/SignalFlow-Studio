@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import readline from "node:readline";
+import { readFile } from "node:fs/promises";
 import { executeTool, TOOL_DEFINITIONS } from "./lib/tools.mjs";
 import { campaignExecutionRegistry } from "./lib/executionRegistry.mjs";
 
@@ -13,6 +14,12 @@ const SUPPORTED_PROTOCOLS = new Set([
 ]);
 const LATEST_PROTOCOL = "2025-11-25";
 const TOOL_NAMES = new Set(TOOL_DEFINITIONS.map((tool) => tool.name));
+const WORKSPACE_GUIDE = {
+  uri: "signalflow://guide/workspace",
+  name: "Owner workspace guide",
+  description: "Connect the MCP client and follow source, plan, review, and approved Copy through the shared web workspace.",
+  mimeType: "text/markdown",
+};
 
 let initializeCompleted = false;
 let initialized = false;
@@ -47,6 +54,11 @@ async function handleRequest(message, { signal = null } = {}) {
     return;
   }
 
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
+    error(id, -32602, "Request parameters must be a JSON object.");
+    return;
+  }
+
   if (method === "initialize") {
     const requested = String(params.protocolVersion || "");
     const protocolVersion = SUPPORTED_PROTOCOLS.has(requested) ? requested : LATEST_PROTOCOL;
@@ -54,10 +66,10 @@ async function handleRequest(message, { signal = null } = {}) {
     initialized = false;
     result(id, {
       protocolVersion,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
       serverInfo: SERVER_INFO,
       instructions:
-        "Use SignalFlow to create evidence-grounded, destination-specific campaigns. Configure provider secrets in the MCP process environment; never place API keys in model prompts.",
+        "Use the owner workspace guide to find existing thoughts, plans and exact approvals. Save or start model work only when the owner requests it. Keep workspace and provider access keys in private process configuration.",
     });
     return;
   }
@@ -77,9 +89,37 @@ async function handleRequest(message, { signal = null } = {}) {
     return;
   }
 
+  if (method === "resources/list") {
+    result(id, { resources: [WORKSPACE_GUIDE] });
+    return;
+  }
+
+  if (method === "resources/templates/list") {
+    result(id, { resourceTemplates: [] });
+    return;
+  }
+
+  if (method === "resources/read") {
+    if (params.uri !== WORKSPACE_GUIDE.uri) {
+      error(id, -32002, "SignalFlow resource not found.");
+      return;
+    }
+    try {
+      const guide = await readFile(new URL("./workspace-guide.md", import.meta.url), "utf8");
+      result(id, { contents: [{ uri: WORKSPACE_GUIDE.uri, mimeType: WORKSPACE_GUIDE.mimeType, text: guide }] });
+    } catch {
+      error(id, -32603, "The SignalFlow workspace guide is unavailable.");
+    }
+    return;
+  }
+
   if (method === "tools/call") {
     if (!TOOL_NAMES.has(params.name)) {
       error(id, -32602, `Unknown tool: ${String(params.name || "missing tool name")}`);
+      return;
+    }
+    if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) {
+      error(id, -32602, "Tool arguments must be a JSON object.");
       return;
     }
     try {

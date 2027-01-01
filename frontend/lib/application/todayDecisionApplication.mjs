@@ -1,3 +1,5 @@
+import { assistantDraftSourceIsCurrent } from "../domain/assistantDraftSource.mjs";
+import { exactCarouselSourceIsCurrent } from "../domain/exactCarousel.mjs";
 import { assertPort } from "../domain/ports.mjs";
 import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
 import { normalizeContentSignal } from "../domain/contentSignals.mjs";
@@ -200,7 +202,8 @@ export function projectOwnerDecisions({
     const signal = signalById.get(review.sourceSignalId) || null;
     const opportunity = strategy ? opportunityById.get(strategy.opportunityId) || null : null;
     if (!strategy || !piece || !revisionMatchesPlan(revision, strategy, piece, variant)) continue;
-    if (requiredMediaPending(strategy, revision)) continue;
+    if (!assistantDraftSourceIsCurrent(revision, signal, opportunity)
+      || !exactCarouselSourceIsCurrent(revision, signal, opportunity, strategy) || requiredMediaPending(strategy, revision)) continue;
 
     const summary = reviewSummary(review);
     projected.push({
@@ -311,6 +314,13 @@ function workCopy(stage, destination, failure = null) {
       explanation: generationFailureGuidance(failure, label),
     };
   }
+  if (stage === "source_changed") {
+    return {
+      priority: TODAY_WORK_PRIORITIES.ATTENTION,
+      label: "Source changed",
+      explanation: `Open Plan to review the source for the saved ${label} draft. Checks, approval, and Copy require current source evidence.`,
+    };
+  }
   if (stage === "planning_changed") {
     return {
       priority: TODAY_WORK_PRIORITIES.ATTENTION,
@@ -350,6 +360,7 @@ export function projectOwnerWorkState({
   planningRecords = [],
   reviewRecords = [],
   opportunityRecords = [],
+  signalRecords = [],
   workspaceId = "local-personal",
 } = {}) {
   const ownerWorkspaceId = required(workspaceId, "workspaceId");
@@ -373,6 +384,9 @@ export function projectOwnerWorkState({
     .map(normalizeNarrativeStrategy)
     .map((record) => [record.narrativeStrategyId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
+  const signalById = new Map(signalRecords
+    .filter((record) => record?.workspaceId === ownerWorkspaceId && record?.kind === "ContentSignal")
+    .map(normalizeContentSignal).map((signal) => [signal.signalId, signal]));
 
   const { reviewsByRevision } = indexReviewRecords(reviewState, ownerWorkspaceId);
 
@@ -395,6 +409,9 @@ export function projectOwnerWorkState({
     } else if ([VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.APPROVED].includes(variant.status) && revision) {
       if (!revisionMatchesPlan(revision, strategy, piece, variant)) {
         stage = "planning_changed";
+      } else if (!assistantDraftSourceIsCurrent(revision, signalById.get(revision.assistantDraftProvenance?.sourceSignalId), opportunity)
+        || !exactCarouselSourceIsCurrent(revision, signalById.get(opportunity?.signalIds?.[0]), opportunity, strategy)) {
+        stage = "source_changed";
       } else if (requiredMediaPending(strategy, revision)) {
         stage = "media_required";
       } else if (!selectLatestPlatformVariantReview(reviewsByRevision.get(revision.platformVariantRevisionId) || []).review) {
@@ -592,6 +609,7 @@ export function projectOwnerComingUp({
   planningRecords = [],
   reviewRecords = [],
   opportunityRecords = [],
+  signalRecords = [],
   workspaceId = "local-personal",
 } = {}) {
   const ownerWorkspaceId = required(workspaceId, "workspaceId");
@@ -609,6 +627,9 @@ export function projectOwnerComingUp({
     .map(normalizeContentPiece)
     .map((record) => [record.contentPieceId, record]));
   const opportunityById = new Map(opportunities.map((record) => [record.opportunityId, record]));
+  const signalById = new Map(signalRecords
+    .filter((record) => record?.workspaceId === ownerWorkspaceId && record?.kind === "ContentSignal")
+    .map(normalizeContentSignal).map((signal) => [signal.signalId, signal]));
   const revisions = new Map(planning.filter((record) => record?.kind === "PlatformVariantRevision").map(normalizePlatformVariantRevision).map((record) => [record.platformVariantRevisionId, record]));
   const { reviewsByRevision, decisionsByRevision } = indexReviewRecords(reviewRecords, ownerWorkspaceId);
   const grouped = new Map();
@@ -627,6 +648,8 @@ export function projectOwnerComingUp({
     if (!approvalValid || !canReflectCurrentVariantDecision(variant, latest)) continue;
     const updatedAt = latest.decidedAt > variant.updatedAt ? latest.decidedAt : variant.updatedAt;
     const opportunity = opportunityById.get(strategy.opportunityId) || null;
+    if (!assistantDraftSourceIsCurrent(revision, signalById.get(revision.assistantDraftProvenance?.sourceSignalId), opportunity)
+      || !exactCarouselSourceIsCurrent(revision, signalById.get(opportunity?.signalIds?.[0]), opportunity, strategy)) continue;
     const key = piece.contentPieceId;
     const existing = grouped.get(key) || {
       comingUpId: `coming-up:${key}`,
@@ -701,9 +724,7 @@ export function createTodayDecisionApplication({
       }),
       workState: mergeOwnerWorkState(
         projectOwnerWorkState({
-          planningRecords: records.planningRecords,
-          reviewRecords: records.reviewRecords,
-          opportunityRecords: records.opportunityRecords,
+          ...records,
           workspaceId: ownerWorkspaceId,
         }),
         projectOwnerCaptureWorkState({
@@ -714,9 +735,7 @@ export function createTodayDecisionApplication({
         }),
       ),
       comingUp: projectOwnerComingUp({
-        planningRecords: records.planningRecords,
-        reviewRecords: records.reviewRecords,
-        opportunityRecords: records.opportunityRecords,
+        ...records,
         workspaceId: ownerWorkspaceId,
       }),
     });

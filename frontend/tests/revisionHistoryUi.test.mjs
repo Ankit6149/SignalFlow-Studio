@@ -32,6 +32,19 @@ test("history lets the owner inspect and compare immutable revisions without mut
   assert.match(component, /History never silently changes the active draft/i);
 });
 
+test("browser history refreshes on same-revision checks and decisions without resetting the selected revision", async () => {
+  const history = await source("../components/RevisionHistoryPanel.js");
+  const plan = await source("../components/PlatformReviewPanel.js");
+  const today = await source("../components/TodayWorkspace.js");
+
+  assert.match(plan, /reviewId=\{review\?\.platformVariantReviewId\}/);
+  assert.match(plan, /decisionId=\{currentBundle \? bundle\.decision\?\.platformVariantApprovalId/);
+  assert.match(today, /reviewId=\{item\.platformVariantReviewId\}/);
+  assert.match(history, /\[currentRevisionId, decisionId, reload, reviewId\]/);
+  assert.match(history, /const preserveSelection = previousRevisionId\.current === currentRevisionId/);
+  assert.match(history, /if \(sequence !== readSequence\.current\) return;\s*setHistory\(next\)/);
+});
+
 test("historical judgment is exact, stale-client safe, and restore creates a new current revision", async () => {
   const component = await source("../components/RevisionHistoryPanel.js");
 

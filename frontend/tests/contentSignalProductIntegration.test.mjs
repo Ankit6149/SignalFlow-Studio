@@ -53,26 +53,25 @@ test("Signals supports explicit review preparation alongside bounded connected-s
   const route = readFrontend("app/signals/page.js");
   const ui = readFrontend("components/SignalsWorkspace.js");
   assert.match(route, /<SignalsWorkspace \/>/);
-  assert.match(ui, /<p className=\{styles\.eyebrow\}>Signals<\/p>/);
-  assert.match(ui, /Save signal/);
-  assert.match(ui, /No AI call to save/);
-  assert.match(ui, /Saving does not call AI, approve content, or publish anything/);
+  assert.match(ui, /<h1>Capture a thought<\/h1>/);
+  assert.match(ui, /Save thought/);
+  assert.match(ui, /Saved in this browser/);
+  assert.match(ui, /Drafting requires owner access and a configured model/);
   assert.match(ui, /Prepare for review/);
   assert.match(ui, /createBrowserGoldenPathAutopilotApplication/);
   assert.match(ui, /autopilotApplication\.prepareSignal\(signalId,\s*\{\s*onStage/);
-  assert.match(ui, /GitHub<\/strong><span>Connected source<\/span><small>Verified repositories can create hosted context, Signals, and Opportunities/);
-  assert.match(ui, /Uncertain work stops in Plan/);
+  assert.match(ui, /Continue in Plan/);
   assert.doesNotMatch(ui, /fetch\(|\/api\/launch_kit|generateCampaign|publishCampaign/);
 });
 
 test("Signals workspace is responsive, zoom-safe, and keyboard-visible", () => {
   const css = readFrontend("components/SignalsWorkspace.module.css");
-  assert.match(css, /@media\s*\(\s*max-width:\s*900px\s*\)/);
-  assert.match(css, /@media\s*\(\s*max-width:\s*620px\s*\)/);
+  assert.match(css, /@media\s*\(\s*max-width:\s*35rem\s*\)/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
   assert.match(css, /:focus-visible/);
-  assert.match(css, /width:min\(75rem,calc\(100% - 3rem\)\)/);
-  assert.match(css, /grid-template-columns:minmax\(0,1fr\)/);
-  assert.match(css, /grid-template-columns:1fr/);
+  assert.match(css, /width:\s*min\(52rem, 100%\)/);
+  assert.match(css, /grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(css, /grid-template-columns:\s*1fr/);
 });
 
 test("current campaign application remains independent from ContentSignal creation", () => {

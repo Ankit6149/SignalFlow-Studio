@@ -36,7 +36,7 @@ function strategyMatchesOpportunity(strategy, opportunity) {
     && String(strategy.selectedAngle?.approach || "") === String(angle.approach || "");
 }
 
-export default function HostedCampaignPlanPanel({ application, entry }) {
+export default function HostedCampaignPlanPanel({ application, entry, assistantDraftMode = false }) {
   const [plan, setPlan] = useState(null);
   const [status, setStatus] = useState("loading");
   const [message, setMessage] = useState(null);
@@ -67,6 +67,12 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
       setMessage(null);
       try {
         let next = await application.getHostedPlan(entry);
+        if (!active) return;
+        if (!strategyMatchesOpportunity(next.strategy, entry.opportunity) && assistantDraftMode) {
+          setPlan(null);
+          setStatus("assistant_plan_required");
+          return;
+        }
         if (!strategyMatchesOpportunity(next.strategy, entry.opportunity)) {
           setStatus("building");
           next = await application.buildHostedPlan(entry);
@@ -86,7 +92,7 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
     }
     void load();
     return () => { active = false; };
-  }, [application, entry, opportunityId, selectedAngleId]);
+  }, [application, entry, opportunityId, selectedAngleId, assistantDraftMode]);
 
   useEffect(() => {
     if (!pieceBundles.length) {
@@ -161,10 +167,13 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
     try {
       const next = await application.approveHostedPlan(entry, plan.strategy, {
         reason: "Owner approved the exact visible hosted NarrativeStrategy.",
+        ...(assistantDraftMode ? { draftMode: "assistant" } : {}),
       });
       setPlan(next);
       setStatus("ready");
-      setMessage({ type: "success", text: "Exact strategy approved. SignalFlow is continuing destination generation, required visual proof and exact checks automatically. Anything still shown below is recovery work, not a routine next step." });
+      setMessage({ type: "success", text: assistantDraftMode
+        ? "Plan approved. Choose an empty destination to add your draft."
+        : "Exact strategy approved. SignalFlow is continuing destination generation, required visual proof and exact checks automatically. Anything still shown below is recovery work, not a routine next step." });
     } catch (error) {
       setStatus("error");
       setMessage({ type: "error", text: error?.message || "SignalFlow could not approve this narrative plan.", code: error?.code });
@@ -215,6 +224,16 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
     );
   }
 
+  if (status === "assistant_plan_required") {
+    return (
+      <section className={styles.panel} aria-label="Plan required for assistant draft">
+        <h3>Build a plan for this opportunity first</h3>
+        <p>Building the plan uses your configured model route. You can add your own draft after you approve the plan.</p>
+        <button type="button" className={styles.primaryButton} onClick={rebuild}>Build plan with model</button>
+      </section>
+    );
+  }
+
   if (status === "error" && !plan?.strategy) {
     return (
       <section className={styles.panel} aria-label="Hosted narrative planning">
@@ -241,6 +260,11 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
         <span className={styles.revision}>Strategy v{strategy.strategyRevision}</span>
       </div>
 
+      {assistantDraftMode ? (
+        <p>Use a draft from Codex or another assistant. Saving adds an unapproved revision to this workspace.</p>
+      ) : (
+        <Link href={`/plan?opportunity=${encodeURIComponent(opportunityId)}&draft=assistant`}>Use a draft from Codex</Link>
+      )}
       {message && <div className={styles.message} data-type={message.type} role="status">{message.text}</div>}
 
       <div className={styles.summaryGrid}>
@@ -366,7 +390,7 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
                   <strong>{contentPiece.canonicalIntent}</strong>
                   <p>{contentPiece.purpose}{contentPiece.timingIntent ? ` · Timing intent: ${contentPiece.timingIntent}` : ""}</p>
                 </div>
-                <HostedPlatformDraftsPanel contentPiece={contentPiece} strategy={strategy} />
+                <HostedPlatformDraftsPanel contentPiece={contentPiece} strategy={strategy} assistantDraftMode={assistantDraftMode} />
               </section>
             ))}
           </div>
@@ -374,7 +398,7 @@ export default function HostedCampaignPlanPanel({ application, entry }) {
       ) : (
         <div className={styles.actions}>
           <button type="button" className={styles.primaryButton} onClick={approve} disabled={status === "approving" || status === "building" || status === "revising"}>
-            {status === "approving" ? "Approving…" : "Approve this strategy"}
+            {status === "approving" ? "Approving…" : assistantDraftMode ? "Approve plan for assistant drafts" : "Approve this strategy"}
           </button>
           <button type="button" onClick={rebuild} disabled={status === "approving" || status === "building" || status === "revising"}>Rebuild plan</button>
         </div>

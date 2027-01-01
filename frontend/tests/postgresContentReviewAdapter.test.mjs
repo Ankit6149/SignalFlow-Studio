@@ -125,6 +125,50 @@ test("hosted review and approval records are insert-only immutable judgments", a
   assert.match(db.calls[3].statement, /ON CONFLICT \(record_id\) DO NOTHING/);
 });
 
+test("two exact approvals use one primary key and return the unchanged winning record", async () => {
+  const shown = review();
+  const first = approval(shown, { note: "Ship this version" });
+  const retry = approval(shown, {
+    platformVariantApprovalId: "other-request",
+    decidedAt: "2026-08-31T04:16:00.000Z",
+    note: first.note,
+  });
+  let winner;
+  const db = database([
+    (sql, args) => {
+      assert.match(sql, /ON CONFLICT \(record_id\) DO NOTHING/);
+      winner = JSON.parse(args[8]);
+      return { rows: [row(winner)] };
+    },
+    (sql, args) => {
+      assert.match(sql, /ON CONFLICT \(record_id\) DO NOTHING/);
+      assert.equal(args[0], winner.platformVariantApprovalId);
+      assert.equal(JSON.parse(args[8]).decidedAt, retry.decidedAt);
+      return { rows: [] };
+    },
+    (sql, args) => {
+      assert.match(sql, /record_id = \$1 AND workspace_id = \$2/);
+      assert.deepEqual(args, [winner.platformVariantApprovalId, winner.workspaceId]);
+      return { rows: [row(winner)] };
+    },
+    (sql, args) => {
+      assert.notEqual(args[0], winner.platformVariantApprovalId);
+      return { rows: [row(JSON.parse(args[8]))] };
+    },
+  ]);
+  const repository = createPostgresContentReviewRepository({ database: db, workspaceId: shown.workspaceId });
+
+  const [saved, replay] = await Promise.all([repository.upsertExactApproval(first), repository.upsertExactApproval(retry)]);
+  assert.equal(saved.inserted, true);
+  assert.equal(replay.inserted, false);
+  assert.deepEqual(replay.approval, saved.approval);
+  assert.equal(replay.approval.decidedAt, first.decidedAt);
+  const updatedChecks = review({ platformVariantReviewId: "review-2" });
+  const next = await repository.upsertExactApproval(approval(updatedChecks, { note: first.note }));
+  assert.equal(next.approval.platformVariantReviewId, "review-2");
+  assert.equal(next.inserted, true);
+});
+
 test("hosted review repository fails closed on cross-workspace writes", async () => {
   const repository = createPostgresContentReviewRepository({ database: database(), workspaceId: "workspace-1" });
   const foreign = review({ workspaceId: "workspace-2" });

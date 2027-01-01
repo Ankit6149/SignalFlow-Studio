@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ownerIntelligenceError } from "../app/api/_auth.js";
 
 import {
   ownerAccessConfigurationStatus,
@@ -74,4 +75,14 @@ test("GP2 and GitHub readiness reuse the same owner access policy", () => {
   assert.match(gp2, /ownerAccessConfigurationStatus\(env\)/);
   assert.match(github, /ownerAccessConfigurationStatus\(env\)/);
   assert.doesNotMatch(github, /enabledFlag\(env\.SIGNALFLOW_PUBLIC_HOSTED\)/);
+});
+
+test("protected draft routes can distinguish deployment setup from a locked owner session", async () => {
+  const unconfigured = Response.json({ code: "owner_access_unconfigured" }, { status: 503 });
+  assert.equal(ownerIntelligenceError(unconfigured), unconfigured);
+
+  const locked = ownerIntelligenceError(new Response(null, { status: 401 }));
+  assert.equal(locked.status, 401);
+  assert.equal((await locked.json()).code, "owner_session_required");
+  assert.match(locked.headers.get("Cache-Control"), /no-store/);
 });

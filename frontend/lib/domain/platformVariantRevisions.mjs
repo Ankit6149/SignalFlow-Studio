@@ -5,6 +5,7 @@ export const PLATFORM_VARIANT_REVISION_SCHEMA_VERSION = 1;
 export const PLATFORM_VARIANT_REVISION_STATUS = "review";
 export const PLATFORM_VARIANT_REVISION_ORIGINS = Object.freeze({
   GENERATED: "generated",
+  ASSISTANT_SUPPLIED: "assistant_supplied",
   EDITED: "edited",
   AI_REVISED: "ai_revised",
   MEDIA_REBOUND: "media_rebound",
@@ -22,10 +23,18 @@ export const PLATFORM_VARIANT_MEDIA_SOURCES = Object.freeze({
   SCREENSHOT_DERIVATIVE: "screenshot_derivative",
 });
 
+export const CAROUSEL_PAGE_ROLES = Object.freeze(
+  Array.from({ length: 7 }, (_, index) => `carousel_page_${index + 1}`),
+);
+
+export function isCarouselBinding(binding) {
+  return CAROUSEL_PAGE_ROLES.includes(String(binding?.role ?? "").trim().toLowerCase());
+}
+
 const DESTINATIONS = new Set(["linkedin", "x"]);
 const ROUTE_KINDS = new Set(["remote", "local"]);
 const ORIGIN_VALUES = new Set(Object.values(PLATFORM_VARIANT_REVISION_ORIGINS));
-const MEDIA_ROLE_VALUES = new Set(Object.values(PLATFORM_VARIANT_MEDIA_ROLES));
+const MEDIA_ROLE_VALUES = new Set([...Object.values(PLATFORM_VARIANT_MEDIA_ROLES), ...CAROUSEL_PAGE_ROLES]);
 const MEDIA_SOURCE_VALUES = new Set(Object.values(PLATFORM_VARIANT_MEDIA_SOURCES));
 
 function text(value, fallback = "", maxLength = 12000) {
@@ -113,6 +122,21 @@ function normalizeStyleMemoryRefs(value = []) {
   return portableClone(refs);
 }
 
+function normalizeAssistantDraftProvenance(value = null) {
+  if (!value) return null;
+  if (typeof value !== "object" || Array.isArray(value)) throw new TypeError("Invalid assistant draft provenance.");
+  return portableClone({
+    suppliedBy: id(value.suppliedBy, "Assistant draft suppliedBy"),
+    suppliedAt: timestamp(value.suppliedAt, "Assistant draft suppliedAt"),
+    opportunityId: id(value.opportunityId, "Assistant draft opportunityId"),
+    opportunityFingerprint: id(value.opportunityFingerprint, "Assistant draft opportunityFingerprint"),
+    opportunityUpdatedAt: timestamp(value.opportunityUpdatedAt, "Assistant draft opportunityUpdatedAt"),
+    sourceSignalId: id(value.sourceSignalId, "Assistant draft sourceSignalId"),
+    sourceFingerprint: id(value.sourceFingerprint, "Assistant draft sourceFingerprint"),
+    sourceUpdatedAt: timestamp(value.sourceUpdatedAt, "Assistant draft sourceUpdatedAt"),
+  });
+}
+
 function normalizeEditProvenance(value = null) {
   if (!value) return null;
   if (typeof value !== "object" || Array.isArray(value)) throw new TypeError("PlatformVariantRevision.editProvenance must be an object.");
@@ -148,9 +172,16 @@ function normalizeMediaBinding(value, index) {
     && (!screenshotQualityReviewId || !imageDerivativePlanId || !imageDerivativeVariantId)) {
     throw new TypeError("Screenshot derivative media bindings require exact quality-review, derivative-plan, and derivative-variant IDs.");
   }
+  const carousel = isCarouselBinding({ role });
+  if (carousel && (source !== PLATFORM_VARIANT_MEDIA_SOURCES.ASSET
+    || screenshotQualityReviewId || imageDerivativePlanId || imageDerivativeVariantId
+    || !/^sha256:[0-9a-f]{64}$/.test(value.contentHash || ""))) {
+    throw new TypeError("A carousel page must pin the hash of an exact source asset.");
+  }
   return {
     role,
     source,
+    ...(carousel ? { contentHash: value.contentHash } : {}),
     assetId: id(value.assetId, `PlatformVariantRevision.mediaBindings[${index}].assetId`),
     assetVersionId: id(value.assetVersionId, `PlatformVariantRevision.mediaBindings[${index}].assetVersionId`),
     screenshotQualityReviewId,
@@ -160,14 +191,22 @@ function normalizeMediaBinding(value, index) {
 }
 
 export function normalizePlatformVariantMediaBindings(value = []) {
-  const items = Array.isArray(value) ? value.slice(0, 4) : [];
-  const normalized = items.map(normalizeMediaBinding);
+  const supplied = Array.isArray(value) ? value : [];
+  const carousel = supplied.some(isCarouselBinding);
+  if (carousel && (supplied.length < 2 || supplied.length > CAROUSEL_PAGE_ROLES.length || !supplied.every(isCarouselBinding))) {
+    throw new TypeError("A carousel contains two to seven pages and cannot mix with other media.");
+  }
+  const normalized = (carousel ? supplied : supplied.slice(0, 4)).map(normalizeMediaBinding);
   const roles = new Set();
   for (const binding of normalized) {
     if (roles.has(binding.role)) throw new TypeError(`PlatformVariantRevision media role ${binding.role} may be bound only once.`);
     roles.add(binding.role);
   }
   normalized.sort((left, right) => left.role.localeCompare(right.role) || left.assetId.localeCompare(right.assetId));
+  if (carousel && (normalized.some(({ role }, index) => role !== CAROUSEL_PAGE_ROLES[index])
+    || new Set(normalized.map(({ assetId }) => assetId)).size !== normalized.length)) {
+    throw new TypeError("Carousel pages require consecutive positions and distinct assets.");
+  }
   return portableClone(normalized);
 }
 
@@ -187,11 +226,17 @@ export function normalizePlatformVariantRevision(input = {}) {
   const origin = text(parsed.origin, PLATFORM_VARIANT_REVISION_ORIGINS.GENERATED, 40).toLowerCase();
   if (!ORIGIN_VALUES.has(origin)) throw new TypeError(`Unsupported PlatformVariantRevision origin: ${origin}.`);
   const generationProvenance = normalizeGenerationProvenance(parsed.generationProvenance);
+  const assistantDraftProvenance = normalizeAssistantDraftProvenance(parsed.assistantDraftProvenance);
   const editProvenance = normalizeEditProvenance(parsed.editProvenance);
   const mediaChangeProvenance = normalizeMediaChangeProvenance(parsed.mediaChangeProvenance);
   const parentRevisionId = id(parsed.parentRevisionId, "PlatformVariantRevision.parentRevisionId", false);
   const changeRequest = optionalText(parsed.changeRequest, 2000);
   const mediaBindings = normalizePlatformVariantMediaBindings(parsed.mediaBindings);
+  if (origin === PLATFORM_VARIANT_REVISION_ORIGINS.ASSISTANT_SUPPLIED
+    && (!assistantDraftProvenance || generationProvenance || parentRevisionId || parsed.revisionNumber !== 1
+      || format !== "single_post" || segments.length || mediaBindings.length || content.length > 3000)) {
+    throw new TypeError("An assistant-supplied draft must be an initial text-only revision with assistant provenance.");
+  }
   if (origin === PLATFORM_VARIANT_REVISION_ORIGINS.GENERATED && !generationProvenance) {
     throw new TypeError("Generated PlatformVariantRevision requires generationProvenance.");
   }
@@ -227,6 +272,7 @@ export function normalizePlatformVariantRevision(input = {}) {
     identityContextSnapshotId: id(parsed.identityContextSnapshotId, "PlatformVariantRevision.identityContextSnapshotId"),
     styleMemoryRefs: normalizeStyleMemoryRefs(parsed.styleMemoryRefs),
     generationProvenance,
+    ...(assistantDraftProvenance ? { assistantDraftProvenance } : {}),
     editProvenance,
     mediaChangeProvenance,
     createdAt,
@@ -306,6 +352,7 @@ export function createEditedPlatformVariantRevision({
       : `user-edit:${parent.platformVariantRevisionId}:${revisionNumber}`,
     identityContextSnapshotId: parent.identityContextSnapshotId,
     styleMemoryRefs: parent.styleMemoryRefs,
+    assistantDraftProvenance: parent.assistantDraftProvenance,
     editProvenance: { editedBy, editedAt: createdAt, restoredFromRevisionId },
     createdAt,
   });
@@ -348,6 +395,7 @@ export function createRestoredPlatformVariantRevision({
     inputFingerprint: `restore:${source.platformVariantRevisionId}:${current.platformVariantRevisionId}:${revisionNumber}`,
     identityContextSnapshotId: source.identityContextSnapshotId,
     styleMemoryRefs: source.styleMemoryRefs,
+    assistantDraftProvenance: source.assistantDraftProvenance,
     editProvenance: {
       editedBy: restoredBy,
       editedAt: createdAt,
@@ -388,6 +436,7 @@ export function createRequestedPlatformVariantRevision({
     inputFingerprint: `change-request:${parent.platformVariantRevisionId}:${revisionNumber}`,
     identityContextSnapshotId: parent.identityContextSnapshotId,
     styleMemoryRefs: styleMemoryRefs || parent.styleMemoryRefs,
+    assistantDraftProvenance: parent.assistantDraftProvenance,
     generationProvenance,
     createdAt,
   });
@@ -422,6 +471,7 @@ export function createMediaReboundPlatformVariantRevision({
     inputFingerprint: `media-rebind:${parent.platformVariantRevisionId}:${revisionNumber}`,
     identityContextSnapshotId: parent.identityContextSnapshotId,
     styleMemoryRefs: parent.styleMemoryRefs,
+    assistantDraftProvenance: parent.assistantDraftProvenance,
     mediaChangeProvenance: {
       changedBy,
       changedAt: createdAt,

@@ -217,10 +217,9 @@ test("hosted Today route stays owner-only, no-store, and derives decisions inste
 
 test("hosted change requests reject stale exact revision context before inference", () => {
   const route = read("app/api/platform-review/change-request/route.js");
-  const staleCheck = route.indexOf("visible.revision.platformVariantRevisionId !== expectedCurrentRevisionId");
-  const requestChange = route.indexOf("apps.changeApplication.requestChange");
-  assert.ok(staleCheck >= 0);
-  assert.ok(requestChange > staleCheck);
+  assert.match(route, /const expectedCurrentRevisionId = opaque\(body\.expectedCurrentRevisionId/);
+  assert.match(route, /apps\.changeApplication\.requestChange\(platformVariantId, changeRequest, \{ expectedCurrentRevisionId \}\)/);
+  assert.match(route, /"stale_revision_context", "stale_planning_contract", "stale_change_source"/);
   assert.match(route, /requireOwnerAccess\(request\)/);
   assert.match(route, /MAX_CHANGE_REQUEST_LENGTH = 2000/);
   assert.match(route, /cache-control": "private, no-store, max-age=0"/);
@@ -237,9 +236,9 @@ test("Today dispatches hosted judgments to hosted persistence and exact-media ad
   assert.match(today, /Promise\.allSettled/);
   assert.match(today, /todayApplication\.listInbox\(\)/);
   assert.match(today, /hostedTodayClient\.listInbox\(\)/);
-  assert.match(today, /mergeTodayDecisions\(\{ local, hosted \}\)/);
-  assert.match(today, /mergeTodayWorkState\(\{ local: localWork, hosted: hostedWork \}\)/);
-  assert.match(today, /mergeTodayComingUp\(\{ local: localComingUp, hosted: hostedComingUp \}\)/);
+  assert.match(today, /mergeTodayDecisions\(\{\s*local: localInbox\?\.decisions,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.decisions/);
+  assert.match(today, /mergeTodayWorkState\(\{\s*local: localInbox\?\.workState,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.workState/);
+  assert.match(today, /mergeTodayComingUp\(\{\s*local: localInbox\?\.comingUp,\s*hosted: focusedOpportunity \? \[\] : hostedInbox\?\.comingUp/);
   assert.match(today, /item\.origin === "hosted"/);
   assert.match(today, /hostedReviewClient\.approveRevision/);
   assert.match(today, /visibleMedia: mediaState\?\.visibleMedia \|\| \[\]/);
@@ -252,4 +251,30 @@ test("Today dispatches hosted judgments to hosted persistence and exact-media ad
   assert.match(today, /localDecisionStatus === "ready"/);
   assert.match(today, /hostedDecisionStatus === "ready"/);
   assert.match(today, /Today will not claim all clear/i);
+});
+
+test("hosted inbox preserves exact approved text and segment order through the owner client", async () => {
+  const destination = {
+    ...comingUpItem().destinations[0],
+    destination: "x",
+    content: "A line with spacing.\n\nA second line.",
+    segments: [" First post", "Second post "],
+  };
+  const client = createBrowserHostedTodayDecisionClient({
+    fetchImpl: async () => Response.json({
+      ok: true,
+      workspaceId: "owner-workspace",
+      decisions: [],
+      workState: [],
+      comingUp: [comingUpItem({ destinations: [destination] })],
+    }),
+  });
+  const current = (await client.listInbox()).comingUp[0].destinations[0];
+  assert.deepEqual(current, destination);
+  const legacy = normalizeHostedTodayComingUpItem(comingUpItem());
+  assert.equal(legacy.destinations[0].content, "");
+  assert.deepEqual(legacy.destinations[0].segments, []);
+  const unapproved = normalizeHostedTodayComingUpItem(comingUpItem({ destinations: [{ ...destination, status: "review" }] }));
+  assert.equal(unapproved.destinations[0].content, "");
+  assert.deepEqual(unapproved.destinations[0].segments, []);
 });

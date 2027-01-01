@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserIdentityApplication } from "../lib/application/browserIdentityApplication.mjs";
 import { createBrowserStyleMemoryApplication } from "../lib/application/browserStyleMemoryApplication.mjs";
@@ -98,7 +99,10 @@ export default function VoiceWorkspace() {
   const [memoryBusyId, setMemoryBusyId] = useState(null);
   const [editingMemoryId, setEditingMemoryId] = useState(null);
   const [editingMemoryText, setEditingMemoryText] = useState("");
-  const [returnTo, setReturnTo] = useState("");
+  const params = useSearchParams();
+  const target = params.get("returnTo") || "";
+  const returnTo = ["/signals", "/today", "/plan"].includes(target) ? target : "";
+  const returnSignalId = returnTo === "/signals" ? params.get("signal") || "" : "";
   const [justSaved, setJustSaved] = useState(false);
 
   const application = useMemo(() => createBrowserIdentityApplication({
@@ -128,11 +132,6 @@ export default function VoiceWorkspace() {
   }, [application, styleApplication]);
 
   useEffect(() => { reload(); }, [reload]);
-  useEffect(() => {
-    const target = new URLSearchParams(window.location.search).get("returnTo") || "";
-    if (["/signals", "/today", "/plan"].includes(target)) setReturnTo(target);
-  }, []);
-
   function update(key, value) {
     setForm((current) => ({ ...current, [key]: value }));
   }
@@ -214,7 +213,7 @@ export default function VoiceWorkspace() {
 
   return (
     <WorkspaceShell activeItem="voice" statusLabel="Your voice, saved in this browser" statusTone="ready">
-      <main className={styles.page} id="workspace-content">
+      <div className={styles.page}>
         <header className={styles.heading}>
           <div>
             <p className={styles.eyebrow}>Voice</p>
@@ -231,7 +230,13 @@ export default function VoiceWorkspace() {
         <div className={`${styles.message} ${styles.snapshotControls}`}><span>Set your voice once, then SignalFlow writes like you — the defaults are a fine start, so save now and refine later.</span><button type="submit" form="voice-profile-form" disabled={busy}>{busy ? "Saving…" : "Save voice and continue"}</button></div>
         {returnTo && !justSaved && <div className={styles.message} role="status">You came here because a draft needs your voice first. The defaults below are enough to start — save once, then continue. You can refine everything later.</div>}
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
-        {returnTo && justSaved && <div className={styles.message} role="status"><Link href={returnTo}>Continue to {returnTo === "/signals" ? "Signals" : returnTo === "/today" ? "Today" : "Plan"} →</Link></div>}
+        {returnTo && justSaved && (
+          <div className={styles.message} role="status">
+            {returnSignalId
+              ? <a href={`/signals?signal=${encodeURIComponent(returnSignalId)}`}>Back to your thought</a>
+              : <Link href={returnTo}>{`Continue to ${returnTo === "/signals" ? "Signals" : returnTo === "/today" ? "Today" : "Plan"}`}</Link>}
+          </div>
+        )}
 
         <div className={styles.layout}>
           <form id="voice-profile-form" className={styles.form} onSubmit={save}>
@@ -417,7 +422,7 @@ export default function VoiceWorkspace() {
             )}
           </aside>
         </div>
-      </main>
+      </div>
     </WorkspaceShell>
   );
 }

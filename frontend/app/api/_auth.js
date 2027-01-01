@@ -154,3 +154,15 @@ export function requireOwnerAccess(request) {
     },
   );
 }
+
+export function ownerIntelligenceError(accessError) {
+  if (accessError.status !== 401) return accessError;
+  return Response.json({
+    ok: false,
+    code: "owner_session_required",
+    error: "Unlock owner access, then try again.",
+  }, {
+    status: 401,
+    headers: { "Cache-Control": "private, no-store, max-age=0" },
+  });
+}

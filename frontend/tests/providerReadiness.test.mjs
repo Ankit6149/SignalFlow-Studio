@@ -178,3 +178,17 @@ test("recommended provider prefers configured and available deployment routes", 
     "groq",
   );
 });
+
+test("default local routes can be tested without claiming they are connected", () => {
+  const reason = "Ollama has an endpoint option. Test its connection before generating.";
+  const readiness = evaluateProviderReadiness({
+    provider: "ollama",
+    status: { available: true, configured: true, isLocal: true, reason },
+  });
+  assert.equal(readiness.ready, true);
+  assert.equal(readiness.reason, reason);
+  assert.equal(evaluateProviderReadiness({
+    provider: "lmstudio",
+    status: { available: true, configured: true, isLocal: true },
+  }).reason, "A local endpoint is available to try. Test its connection before generating.");
+});

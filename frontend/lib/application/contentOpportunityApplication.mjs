@@ -3,6 +3,7 @@ import {
   createSystemClock,
   createSystemIdService,
 } from "../domain/ports.mjs";
+import { stableStringify } from "../domain/contracts.mjs";
 import {
   CONTENT_OPPORTUNITY_STATUSES,
   createContentOpportunity,
@@ -107,6 +108,18 @@ export function createContentOpportunityApplication({
     return assertOwnedSignal(stored);
   }
 
+  async function requireUnchangedSignal(signal) {
+    const current = await requireSignal(signal.signalId);
+    if (stableStringify(current) === stableStringify(signal)) return current;
+    throw staleOpportunitySource();
+  }
+
+  function staleOpportunitySource() {
+    const error = new Error("The source thought or its privacy setting changed during evaluation. Open the current thought before retrying.");
+    error.code = "stale_opportunity_source";
+    return error;
+  }
+
   async function listRankedOpportunities({ includeRejected = false } = {}) {
     const stored = await opportunities.list();
     return stored
@@ -134,7 +147,10 @@ export function createContentOpportunityApplication({
     const inputFingerprint = opportunityInputFingerprint(signal, normalizedContext);
     if (!refresh) {
       const cached = await findCurrentForSignal(signal.signalId, { projectContext: normalizedContext });
-      if (cached) return cached;
+      if (cached) {
+        await requireUnchangedSignal(signal);
+        return cached;
+      }
     }
 
     const now = applicationClock.now();
@@ -170,6 +186,7 @@ export function createContentOpportunityApplication({
         requirements: ["structured_output", "editorial_reasoning", ...(normalizedContext ? ["project_context"] : [])],
         createdAt: now,
       });
+      await requireUnchangedSignal(signal);
       const result = await inference.execute({
         task,
         input: {
@@ -181,6 +198,7 @@ export function createContentOpportunityApplication({
       evaluationProvenance = result.provenance;
     }
 
+    await requireUnchangedSignal(signal);
     const opportunity = createContentOpportunity({
       opportunityId: applicationIds.create("opportunity"),
       workspaceId: ownerWorkspaceId,
@@ -194,8 +212,13 @@ export function createContentOpportunityApplication({
     });
     const persisted = await opportunities.upsert(opportunity);
 
-    if (signal.status === CONTENT_SIGNAL_STATUSES.NEW) {
-      await signals.upsert(transitionContentSignal(signal, CONTENT_SIGNAL_STATUSES.INTERPRETED, now));
+    const current = await requireUnchangedSignal(signal);
+    if (current.status === CONTENT_SIGNAL_STATUSES.NEW) {
+      if (typeof signals.markInterpretedIfCurrent === "function") {
+        if (!await signals.markInterpretedIfCurrent(current, now)) throw staleOpportunitySource();
+      } else {
+        await signals.upsert(transitionContentSignal(current, CONTENT_SIGNAL_STATUSES.INTERPRETED, now));
+      }
     }
     return persisted;
   }

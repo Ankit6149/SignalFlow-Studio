@@ -1,4 +1,5 @@
 import { assertPort, createSystemClock } from "../domain/ports.mjs";
+import { PROVIDER_ERROR_CODES } from "../ai/providerErrors.mjs";
 
 function requireMethod(target, method, label) {
   if (!target || typeof target[method] !== "function") throw new TypeError(`${label} requires ${method}().`);
@@ -12,6 +13,9 @@ function safeErrorCode(error) {
 
 function retryPolicyForError(errorCode) {
   const code = String(errorCode || "").trim().toLowerCase();
+  if (code === PROVIDER_ERROR_CODES.INVALID_CREDENTIALS || code === PROVIDER_ERROR_CODES.AUTHORIZATION) {
+    return Object.freeze({ maxAttempts: 1 });
+  }
   const match = code.match(/^vercel_gateway_http_(\d{3})$/);
   if (!match) return Object.freeze({});
   const status = Number(match[1]);
@@ -40,8 +44,8 @@ export function createSignalOpportunityWorkerApplication({
   }
   const systemClock = assertPort("clock", clock);
 
-  async function processNext() {
-    const job = await jobs.claimNext({ now: systemClock.now() });
+  async function processNext(target = {}) {
+    const job = await jobs.claimNext({ ...target, now: systemClock.now() });
     if (!job) return Object.freeze({ status: "idle" });
 
     try {
@@ -55,6 +59,7 @@ export function createSignalOpportunityWorkerApplication({
       const result = await continuation.continueToOpportunity(job.signalId);
       const completed = await jobs.complete(job.jobId, {
         opportunityId: result.opportunity.opportunityId,
+        leaseUntil: job.leaseUntil,
         now: systemClock.now(),
       });
       return Object.freeze({
@@ -68,6 +73,7 @@ export function createSignalOpportunityWorkerApplication({
       const errorCode = safeErrorCode(error);
       const failed = await jobs.fail(job.jobId, {
         errorCode,
+        leaseUntil: job.leaseUntil,
         now: systemClock.now(),
         ...retryPolicyForError(errorCode),
       });

@@ -1,4 +1,5 @@
 import { createDomainRecord, parseDomainRecord, portableClone } from "./contracts.mjs";
+import { VARIANT_STATUSES } from "./contentPlanning.mjs";
 
 export const PLATFORM_REVIEW_SCHEMA_VERSION = 1;
 export const REVIEW_VERDICTS = Object.freeze({ PASS: "pass", WARN: "warn", BLOCK: "block" });
@@ -149,6 +150,40 @@ export function createPlatformVariantReview(values = {}) {
   return normalizePlatformVariantReview(values);
 }
 
+export function selectLatestPlatformVariantReview(reviews) {
+  const [newest, next] = [...reviews].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Separate hosted requests can publish at the same timestamp. An ID cannot establish which checks supersede which.
+  return {
+    review: newest && newest.createdAt !== next?.createdAt ? newest : null,
+    latestCreatedAt: newest?.createdAt || null,
+  };
+}
+
+export function selectLatestPlatformVariantDecision(decisions) {
+  return [...decisions].sort((a, b) => (
+    b.decidedAt.localeCompare(a.decidedAt)
+    // A rejection wins when concurrent decisions cannot be ordered by time.
+    || Number(b.decision === APPROVAL_DECISIONS.REJECTED) - Number(a.decision === APPROVAL_DECISIONS.REJECTED)
+    || a.platformVariantApprovalId.localeCompare(b.platformVariantApprovalId)
+  ))[0] || null;
+}
+
+export function canApplyPlatformVariantDecisionStatus(current, status, decidedAt) {
+  if (!DECISION_VALUES.has(current.status)) return true;
+  return decidedAt > current.updatedAt
+    || (decidedAt === current.updatedAt && (current.status === status || status === APPROVAL_DECISIONS.REJECTED));
+}
+
+export function canReflectCurrentVariantDecision(variant, decision) {
+  // The immutable decision can lead the cached status, but cannot override a newer cached decision.
+  return [VARIANT_STATUSES.REVIEW, VARIANT_STATUSES.APPROVED, VARIANT_STATUSES.REJECTED].includes(variant.status)
+    && decision.workspaceId === variant.workspaceId
+    && decision.platformVariantId === variant.platformVariantId
+    && decision.platformVariantRevisionId === variant.currentRevisionId
+    && decision.destination === variant.destination
+    && canApplyPlatformVariantDecisionStatus(variant, decision.decision, decision.decidedAt);
+}
+
 export function normalizePlatformVariantApproval(input = {}) {
   const parsed = input?.kind === "PlatformVariantApproval" && input?.schemaVersion
     ? parseDomainRecord(input, "PlatformVariantApproval")
@@ -178,7 +213,20 @@ export function createPlatformVariantApproval(values = {}) {
   return normalizePlatformVariantApproval(values);
 }
 
+export function platformVariantApprovalSubmissionKey(record) {
+  if (record.kind !== "PlatformVariantApproval" || record.decision !== APPROVAL_DECISIONS.APPROVED) return null;
+  return JSON.stringify([
+    record.workspaceId, record.platformVariantId, record.platformVariantRevisionId,
+    record.platformVariantReviewId, record.destination, record.decidedBy, record.note,
+  ]);
+}
+
 export function reviewAllowsApproval(reviewInput) {
   const review = normalizePlatformVariantReview(reviewInput);
   return review.overallVerdict !== REVIEW_VERDICTS.BLOCK;
+}
+
+export function reviewAllowsCarouselPdf(review) {
+  return Boolean(review && [review.overallVerdict, review.evidence?.verdict, review.authenticity?.verdict]
+    .every((verdict) => verdict === REVIEW_VERDICTS.PASS || verdict === REVIEW_VERDICTS.WARN));
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserPlanOpportunityApplication } from "../lib/application/browserPlanOpportunityApplication.mjs";
 import CampaignPlanPanel from "./CampaignPlanPanel";
@@ -21,12 +22,16 @@ function titleCase(value) {
 }
 
 function originLabel(origin) {
-  return origin === "hosted" ? "Connected source" : "Created here";
+  return origin === "hosted" ? "Workspace" : "This browser";
 }
 
 export default function PlanWorkspace() {
+  const searchParams = useSearchParams();
+  const requestedOpportunity = searchParams.get("opportunity");
+  const assistantDraftMode = searchParams.get("draft") === "assistant";
   const [opportunities, setOpportunities] = useState([]);
   const [activeKey, setActiveKey] = useState("");
+  const [loading, setLoading] = useState(true);
   const [hostedState, setHostedState] = useState({ status: "ready", code: null });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -40,22 +45,12 @@ export default function PlanWorkspace() {
   const reload = useCallback(async () => {
     try {
       const result = await application.listRankedOpportunities({ includeRejected: true });
-      const next = result.entries;
-      setOpportunities(next);
+      setOpportunities(result.entries);
       setHostedState(result.hostedState);
-      const requested = typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("opportunity")
-        : "";
-      setActiveKey((current) => {
-        if (requested) {
-          const matched = next.find((entry) => entry.key === requested || entry.opportunity.opportunityId === requested);
-          if (matched) return matched.key;
-        }
-        if (current && next.some((entry) => entry.key === current)) return current;
-        return next.find((entry) => entry.opportunity.status !== "rejected")?.key || next[0]?.key || "";
-      });
     } catch (error) {
       setMessage({ type: "error", text: error?.message || "SignalFlow could not load the opportunity plan." });
+    } finally {
+      setLoading(false);
     }
   }, [application]);
 
@@ -64,13 +59,35 @@ export default function PlanWorkspace() {
   }, [reload]);
 
   const hostedLocked = hostedState.status === "unavailable" && hostedState.code === "owner_session_required";
-  const activeEntry = opportunities.find((entry) => entry.key === activeKey) || null;
+  const activeEntry = requestedOpportunity
+    ? opportunities.find((entry) => entry.key === requestedOpportunity)
+      || opportunities.find((entry) => entry.opportunity.opportunityId === requestedOpportunity)
+    : opportunities.find((entry) => entry.key === activeKey)
+      || opportunities.find((entry) => entry.opportunity.status !== "rejected")
+      || opportunities[0];
   const active = activeEntry?.opportunity || null;
   const selectedAngle = active
     ? active.selectedAngleId === "custom"
       ? active.customAngle
       : active.candidateAngles.find((angle) => angle.angleId === active.selectedAngleId) || null
     : null;
+  const unavailableOpportunity = requestedOpportunity && !loading && !activeEntry ? (
+    <section className={styles.empty}>
+      <h2>This opportunity isn&apos;t available.</h2>
+      <p role="status">The link may be out of date, or the opportunity may be unavailable in this browser.</p>
+      <Link href="/plan">All opportunities</Link>
+    </section>
+  ) : null;
+
+  function selectOpportunity(key) {
+    if (requestedOpportunity) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("opportunity", key);
+      window.history.replaceState(null, "", url);
+    } else {
+      setActiveKey(key);
+    }
+  }
 
   async function run(action, successText = "") {
     setBusy(true);
@@ -127,7 +144,7 @@ export default function PlanWorkspace() {
 
   return (
     <WorkspaceShell activeItem="plan" statusLabel="Editorial planning, Personal Alpha" statusTone="ready">
-      <main className={styles.page} id="workspace-content">
+      <div className={styles.page}>
         <header className={styles.heading}>
           <div>
             <p className={styles.eyebrow}>Plan</p>
@@ -140,7 +157,8 @@ export default function PlanWorkspace() {
 
         {message && <div className={`${styles.message} ${styles[`message_${message.type}`] || ""}`} role={message.type === "error" ? "alert" : "status"}>{message.text}</div>}
 
-        {!opportunities.length ? (
+        {loading && <p className={styles.message} role="status">Loading opportunities…</p>}
+        {!loading && (!opportunities.length ? unavailableOpportunity || (
           <section className={styles.empty}>
             <span>{hostedLocked ? "Locked" : "No opportunities yet"}</span>
             <h2>{hostedLocked ? "Unlock above to see work from your connected sources." : "SignalFlow is waiting for something worth your judgment."}</h2>
@@ -158,9 +176,9 @@ export default function PlanWorkspace() {
                     <button
                       key={entry.key}
                       type="button"
-                      className={`${styles.inboxItem} ${entry.key === activeKey ? styles.inboxItemActive : ""}`}
-                      onClick={() => setActiveKey(entry.key)}
-                      aria-current={entry.key === activeKey ? "true" : undefined}
+                      className={`${styles.inboxItem} ${entry.key === activeEntry?.key ? styles.inboxItemActive : ""}`}
+                      onClick={() => selectOpportunity(entry.key)}
+                      aria-current={entry.key === activeEntry?.key ? "true" : undefined}
                     >
                       <span className={styles.inboxScore}>{formatScore(item.score)}</span>
                       <span>
@@ -174,7 +192,7 @@ export default function PlanWorkspace() {
               </div>
             </aside>
 
-            {active && activeEntry && (
+            {unavailableOpportunity || (active && activeEntry && (
               <div className={styles.detail}>
                 <section className={styles.opportunityHero}>
                   <div className={styles.heroMeta}>
@@ -269,14 +287,14 @@ export default function PlanWorkspace() {
                 </section>
 
                 {activeEntry.origin === "local" ? (
-                  <CampaignPlanPanel opportunity={active} selectedAngle={selectedAngle} />
+                  <CampaignPlanPanel key={activeEntry.key} opportunity={active} selectedAngle={selectedAngle} />
                 ) : selectedAngle ? (
-                  <HostedCampaignPlanPanel application={application} entry={activeEntry} />
+                  <HostedCampaignPlanPanel key={activeEntry.key} application={application} entry={activeEntry} assistantDraftMode={assistantDraftMode} />
                 ) : null}
 
                 <footer className={styles.detailFooter}>
                   <div>
-                    {selectedAngle ? <><span>SELECTED DIRECTION</span><strong>{selectedAngle.title || "Something else"}</strong><p>{selectedAngle.summary}</p></> : <><span>NEXT DECISION</span><strong>Select a narrative direction</strong><p>The story does not advance until one exact owner-visible direction exists.</p></>}
+                    {selectedAngle ? <><span>SELECTED DIRECTION</span><strong>{selectedAngle.title || "Something else"}</strong><p>{selectedAngle.summary}</p></> : activeEntry.origin === "hosted" ? <><span>NEXT DECISION</span><strong>Select a narrative direction</strong><p>Choose a direction before building a plan.</p></> : null}
                   </div>
                   <div className={styles.footerActions}>
                     <button type="button" onClick={refreshEvaluation} disabled={busy}>Re-evaluate</button>
@@ -284,10 +302,10 @@ export default function PlanWorkspace() {
                   </div>
                 </footer>
               </div>
-            )}
+            ))}
           </div>
-        )}
-      </main>
+        ))}
+      </div>
     </WorkspaceShell>
   );
 }

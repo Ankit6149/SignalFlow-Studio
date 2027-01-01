@@ -11,22 +11,17 @@ test("Signals leads with work: compact header, no manifesto card or explainer ra
   const css = await source("../components/SignalsWorkspace.module.css");
   assert.doesNotMatch(ui, /Owner-first contract/);
   assert.doesNotMatch(ui, /nextCard|Signals are evidence\. Today is judgment\./);
-  assert.match(ui, /A Signal is a thought, release, lesson, milestone, question, or event worth keeping\./);
-  // Fixed tool scale wins: the override lives after the old clamp rule.
-  const clampAt = css.indexOf("clamp(2.65rem");
-  const fixedAt = css.indexOf(".hero h1 { font-size: 1.375rem");
-  assert.ok(clampAt > -1 && fixedAt > clampAt, "fixed h1 override must follow the display clamp");
-  assert.match(css, /\.workspaceGrid \{ grid-template-columns: 1fr;/);
+  assert.match(ui, /<h1>Capture a thought<\/h1>/);
+  assert.ok(ui.indexOf("styles.captureCard") < ui.indexOf("styles.librarySection"));
+  assert.match(css, /width: min\(52rem, 100%\)/);
 });
 
-test("Today header is tool-scale with a one-line purpose", async () => {
+test("Today leads with the draft decision and manual copy", async () => {
   const ui = await source("../components/TodayWorkspace.js");
-  const css = await source("../components/TodayWorkspace.module.css");
-  assert.match(ui, /Only the decisions that need you/);
-  assert.match(ui, /Everything here needs your judgment — nothing moves without it\./);
-  const clampAt = css.indexOf("clamp(2.65rem");
-  const fixedAt = css.indexOf(".heading h1 { font-size: 1.375rem");
-  assert.ok(clampAt > -1 && fixedAt > clampAt, "fixed h1 override must follow the display clamp");
+  assert.match(ui, /<h1>Review drafts<\/h1>/);
+  assert.match(ui, /Approve the versions you want to use/);
+  assert.match(ui, /<RevisionPreview item=\{item\}/);
+  assert.match(ui, /Ready to copy/);
 });
 
 test("shell no longer forces display-size page titles", async () => {

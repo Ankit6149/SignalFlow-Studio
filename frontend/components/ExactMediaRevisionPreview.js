@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createBrowserExactMediaPreviewAdapter } from "../lib/infrastructure/browserExactMediaPreviewAdapter.mjs";
+import { isCarouselBinding } from "../lib/domain/platformVariantRevisions.mjs";
 import styles from "./ExactMediaRevisionPreview.module.css";
 
 const LOCAL_WORKSPACE_ID = "local-personal";
@@ -34,6 +35,8 @@ export default function ExactMediaRevisionPreview({
   previewAdapter = null,
 }) {
   const [state, setState] = useState({ status: mediaBindings.length ? "loading" : "not_required", items: [], message: "" });
+  const [page, setPage] = useState(0);
+  const carousel = mediaBindings.some(isCarouselBinding);
   const localAdapter = useMemo(() => createBrowserExactMediaPreviewAdapter({
     getStorage: () => window.localStorage,
     workspaceId: LOCAL_WORKSPACE_ID,
@@ -41,6 +44,7 @@ export default function ExactMediaRevisionPreview({
   const adapter = previewAdapter ? assertPreviewAdapter(previewAdapter) : localAdapter;
 
   useEffect(() => {
+    setPage(0);
     let active = true;
     const urls = [];
     async function load() {
@@ -56,9 +60,20 @@ export default function ExactMediaRevisionPreview({
       try {
         const items = [];
         for (const binding of mediaBindings) {
-          const resolved = await adapter.readExact({ assetId: binding.assetId, assetVersionId: binding.assetVersionId });
+          const resolved = await adapter.readExact(binding);
+          if (!active) return;
           const url = URL.createObjectURL(new Blob([resolved.bytes], { type: resolved.mimeType }));
           urls.push(url);
+          const image = new Image();
+          image.src = url;
+          try {
+            await image.decode();
+          } catch {
+            throw Object.assign(new Error("The exact bound image could not be displayed. Check the attachment and try again."), {
+              code: "preview_image_decode_failed",
+            });
+          }
+          if (!active) return;
           items.push({ binding, asset: resolved.asset, url, previewReceipt: resolved.previewReceipt || null });
         }
         if (!active) return;
@@ -115,15 +130,22 @@ export default function ExactMediaRevisionPreview({
     <section className={styles.frame} aria-label="Exact media revision">
       <div className={styles.heading}>
         <span>EXACT MEDIA · VERIFIED PREVIEW</span>
-        <strong>This is the visual attached to the revision you are judging.</strong>
-        <p>Changing this visual creates a new immutable revision; it cannot silently inherit this revision&apos;s approval.</p>
+        <strong>{carousel ? "Review the pages in posting order." : "This is the visual attached to the revision you are judging."}</strong>
+        <p>{carousel ? "Changing a page or its order creates a new revision for review." : "Changing this visual creates a new immutable revision and requires a new approval."}</p>
       </div>
+      {carousel && (
+        <nav className={styles.pageNavigation} aria-label="Carousel pages">
+          <button type="button" onClick={() => setPage(page - 1)} disabled={page === 0}>Previous page</button>
+          <span aria-live="polite">Page {page + 1} of {state.items.length}</span>
+          <button type="button" onClick={() => setPage(page + 1)} disabled={page === state.items.length - 1}>Next page</button>
+        </nav>
+      )}
       <div className={styles.previewGrid}>
-        {state.items.map(({ binding, asset, url }) => (
+        {(carousel ? state.items.slice(page, page + 1) : state.items).map(({ binding, asset, url }) => (
           <figure key={`${binding.role}-${binding.assetVersionId}`} className={styles.previewItem}>
-            <img src={url} alt={asset.userMetadata?.altText || asset.originalName || "Exact review media"} />
+            <img src={url} alt={asset.userMetadata?.altText || asset.originalName || "Exact review media"} data-carousel={carousel || undefined} />
             <figcaption>
-              <div><span>{binding.role.replace(/_/g, " ")}</span><strong>{asset.originalName}</strong></div>
+              <div><span>{carousel ? `Page ${page + 1}` : binding.role.replace(/_/g, " ")}</span><strong>{asset.originalName}</strong></div>
               <dl>
                 <div><dt>AssetVersion</dt><dd>{shortId(binding.assetVersionId)}</dd></div>
                 {binding.imageDerivativeVariantId && <div><dt>Derivative</dt><dd>{shortId(binding.imageDerivativeVariantId)}</dd></div>}

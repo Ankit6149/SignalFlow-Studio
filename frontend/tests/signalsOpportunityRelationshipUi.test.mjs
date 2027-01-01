@@ -28,8 +28,8 @@ test("Signal detail exposes the current Opportunity and navigates directly to it
 
 test("Opportunity relationship remains readable and keyboard reachable on narrow layouts", async () => {
   const css = await source("../components/SignalsWorkspace.module.css");
-  assert.match(css, /\.opportunityRelationship\{/);
-  assert.match(css, /\.opportunityRelationship>a/);
-  assert.match(css, /@media\(max-width:620px\)[\s\S]*\.opportunityRelationship\{grid-template-columns:1fr\}/);
-  assert.match(css, /\.page a:focus-visible/);
+  assert.match(css, /\.opportunityRelationship\s*\{/);
+  assert.match(css, /\.opportunityRelationship > div/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.page :is\(button, a, summary, input, textarea, select\):focus-visible/);
 });

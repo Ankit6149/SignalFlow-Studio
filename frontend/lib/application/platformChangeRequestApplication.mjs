@@ -1,7 +1,8 @@
+import { assistantDraftSourceIsCurrent, staleAssistantDraftSource } from "../domain/assistantDraftSource.mjs";
 import { assertPort, createSystemClock, createSystemIdService } from "../domain/ports.mjs";
 import { normalizeContentOpportunity } from "../domain/contentOpportunities.mjs";
 import { normalizeContentSignal } from "../domain/contentSignals.mjs";
-import { normalizeContentPiece, normalizeNarrativeStrategy, normalizePlatformVariant, VARIANT_STATUSES } from "../domain/contentPlanning.mjs";
+import { normalizeContentPiece, normalizeNarrativeStrategy, normalizePlatformVariant, STRATEGY_STATUSES, VARIANT_STATUSES } from "../domain/contentPlanning.mjs";
 import {
   attachPlatformVariantRevision,
   createRequestedPlatformVariantRevision,
@@ -23,6 +24,12 @@ function styleMemoryRefs(memory = []) {
     styleMemoryId: item.styleMemoryId,
     updatedAt: item.updatedAt,
   }));
+}
+
+function staleRevisionError() {
+  const error = new Error("The current revision changed. Reload it before requesting a change.");
+  error.code = "stale_revision_context";
+  return error;
 }
 
 export function createPlatformChangeRequestApplication({
@@ -92,28 +99,60 @@ export function createPlatformChangeRequestApplication({
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] || null;
   }
 
-  async function contextForCurrentVariant(platformVariantId) {
+  async function contextForCurrentVariant(platformVariantId, expectedCurrentRevisionId) {
     const variant = await planningRecord(platformVariantId, "PlatformVariant", normalizePlatformVariant);
+    if (expectedCurrentRevisionId !== undefined && variant.currentRevisionId !== expectedCurrentRevisionId) throw staleRevisionError();
     if (variant.status === VARIANT_STATUSES.OMITTED) throw new Error("An omitted destination has no draft to revise.");
     if (!variant.currentRevisionId) throw new Error("Generate a draft before requesting a change.");
     const parentRevision = await planningRecord(variant.currentRevisionId, "PlatformVariantRevision", normalizePlatformVariantRevision);
     if (parentRevision.platformVariantId !== variant.platformVariantId) throw new Error("Current revision does not belong to the target PlatformVariant.");
     const contentPiece = await planningRecord(variant.contentPieceId, "ContentPiece", normalizeContentPiece);
-    const strategy = await planningRecord(variant.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
+    const strategy = await requireApprovedStrategy(variant, parentRevision);
     if (parentRevision.contentPieceId !== contentPiece.contentPieceId
-      || parentRevision.narrativeStrategyId !== strategy.narrativeStrategyId
-      || parentRevision.strategyRevision !== strategy.strategyRevision) {
+      || parentRevision.narrativeStrategyId !== strategy.narrativeStrategyId) {
       throw new Error("The current revision is stale against the approved planning dependencies.");
     }
     const sourceSignal = await sourceForStrategy(strategy);
+    if (parentRevision.assistantDraftProvenance) {
+      const storedOpportunity = await opportunities.get(strategy.opportunityId);
+      if (!assistantDraftSourceIsCurrent(parentRevision, sourceSignal, storedOpportunity ? normalizeContentOpportunity(storedOpportunity) : null)) {
+        throw staleAssistantDraftSource();
+      }
+    }
     const identityContext = await exactIdentitySnapshot(parentRevision);
     const review = await latestReviewForRevision(parentRevision.platformVariantRevisionId);
     return { variant, parentRevision, contentPiece, strategy, sourceSignal, identityContext, review };
   }
 
-  async function requestChange(platformVariantId, instruction) {
+  async function requireApprovedStrategy(variant, revision) {
+    const strategy = await planningRecord(variant.narrativeStrategyId, "NarrativeStrategy", normalizeNarrativeStrategy);
+    if (strategy.status !== STRATEGY_STATUSES.APPROVED || strategy.strategyRevision !== revision.strategyRevision) {
+      const error = new Error("The current revision is stale against the approved planning dependencies.");
+      error.code = "stale_planning_contract";
+      throw error;
+    }
+    return strategy;
+  }
+
+  async function assertChangeSourceUnchanged(context) {
+    const current = await sourceForStrategy(context.strategy);
+    const original = context.sourceSignal;
+    if (current.signalId === original.signalId && current.privacyClassification === original.privacyClassification
+      && current.headline === original.headline && current.summary === original.summary && current.boundaryNote === original.boundaryNote) return;
+    const error = new Error("The source thought or its privacy setting changed. Open the current thought before retrying this change.");
+    error.code = "stale_change_source";
+    throw error;
+  }
+
+  async function assertChangeTargetUnchanged(variant) {
+    const current = await planningRecord(variant.platformVariantId, "PlatformVariant", normalizePlatformVariant);
+    if (current.currentRevisionId !== variant.currentRevisionId || current.status !== variant.status
+      || current.updatedAt !== variant.updatedAt) throw staleRevisionError();
+  }
+
+  async function requestChange(platformVariantId, instruction, { expectedCurrentRevisionId } = {}) {
     const changeRequest = required(instruction, "changeRequest", 2000);
-    const context = await contextForCurrentVariant(platformVariantId);
+    const context = await contextForCurrentVariant(platformVariantId, expectedCurrentRevisionId);
     const styleMemory = styleMemoryApplication
       ? await styleMemoryApplication.relevantMemory({
         platform: context.variant.destination,
@@ -140,6 +179,9 @@ export function createPlatformChangeRequestApplication({
       createdAt: now,
     });
 
+    await requireApprovedStrategy(context.variant, context.parentRevision);
+    await assertChangeTargetUnchanged(context.variant);
+    await assertChangeSourceUnchanged(context);
     const result = await inference.execute({
       task,
       input: {
@@ -183,8 +225,16 @@ export function createPlatformChangeRequestApplication({
       },
       createdAt: now,
     });
+    await requireApprovedStrategy(context.variant, context.parentRevision);
+    await assertChangeSourceUnchanged(context);
+    const nextVariant = attachPlatformVariantRevision(context.variant, nextRevision, now);
+    if (typeof plans.replaceVariantIfUnchanged === "function") {
+      if (!await plans.replaceVariantIfUnchanged(context.variant, nextVariant, nextRevision)) throw staleRevisionError();
+      return nextRevision;
+    }
+    await assertChangeTargetUnchanged(context.variant);
     const persisted = await plans.upsert(nextRevision);
-    await plans.upsert(attachPlatformVariantRevision(context.variant, persisted, now));
+    await plans.upsert(nextVariant);
     return persisted;
   }
 

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import VoiceWorkspace from "../../components/VoiceWorkspace";
 
 export const metadata = {
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function VoicePage() {
-  return <VoiceWorkspace />;
+  return <Suspense fallback={null}><VoiceWorkspace /></Suspense>;
 }

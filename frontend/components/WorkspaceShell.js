@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BrandMark from "./BrandMark";
 import GithubSourceConnectionPanel from "./GithubSourceConnectionPanel";
@@ -14,11 +14,11 @@ const NAV_GROUPS = [
   { label: null, items: [
     { id: "signals", label: "Signals", href: "/signals", status: "available" },
     { id: "today", label: "Today", href: "/today", status: "available" },
-    { id: "plan", label: "Plan", href: "/plan", status: "available" },
-    { id: "create", label: "Create", href: "/studio", status: "available" },
     { id: "library", label: "Library", href: "/library", status: "available" },
   ]},
-  { label: "Setup", items: [
+  { label: "More tools", items: [
+    { id: "plan", label: "Plan", href: "/plan", status: "available" },
+    { id: "create", label: "Create", href: "/studio", status: "available" },
     { id: "voice", label: "Voice", href: "/voice", status: "available" },
     { id: "connections", label: "Connections", href: "/connections", status: "available" },
     { id: "settings", label: "Settings", href: "/settings", status: "available" },
@@ -40,17 +40,60 @@ function Glyph({ id }) {
 }
 
 
-export default function WorkspaceShell({ activeItem, children, onNavigate, statusLabel = "Ready", statusTone = "ready", contextLabel = "Owner workspace" }) {
+export default function WorkspaceShell({ activeItem, children, onNavigate, statusLabel = "Ready", statusTone = "ready", contextLabel = "Owner workspace", showOwnerPanel = true }) {
   const [open, setOpen] = useState(false);
 
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const restoreMenuFocus = useRef(false);
+
+  function closeNavigation() {
+    restoreMenuFocus.current = true;
+    setOpen(false);
+  }
+
   useEffect(() => {
-    if (!open) return undefined;
-    const close = (event) => event.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    if (!open) {
+      if (restoreMenuFocus.current) {
+        restoreMenuFocus.current = false;
+        menuButtonRef.current?.focus();
+      }
+      return;
+    }
+
+    closeButtonRef.current?.focus();
+    const mobile = window.matchMedia("(max-width: 980px)");
+    const closeOnDesktop = () => {
+      if (!mobile.matches) setOpen(false);
+    };
+    mobile.addEventListener("change", closeOnDesktop);
+    return () => mobile.removeEventListener("change", closeOnDesktop);
   }, [open]);
 
-  const itemIndex = useMemo(() => Object.fromEntries(NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item]))), []);
+  function handleNavigationKey(event) {
+    if (!open) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeNavigation();
+      return;
+    }
+    if (event.key !== "Tab") return;
+
+    const controls = Array.from(event.currentTarget.querySelectorAll("a[href], button:not(:disabled), summary"))
+      .filter((element) => {
+        const collapsed = element.closest("details:not([open])");
+        return element.getClientRects().length > 0 && (!collapsed || collapsed.firstElementChild === element);
+      });
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  }
 
   function navItem(item) {
     const active = activeItem === item.id;
@@ -83,39 +126,53 @@ export default function WorkspaceShell({ activeItem, children, onNavigate, statu
 
   return (
     <div className={`app-shell ${styles.shell}`} data-workspace-route={activeItem || "unknown"}>
-      <a className={styles.skipLink} href="#workspace-content">Skip to workspace</a>
-      <header className={styles.mobileHeader}>
+      <a className={styles.skipLink} href="#workspace-content" tabIndex={open ? -1 : undefined}>Skip to workspace</a>
+      <header className={styles.mobileHeader} inert={open}>
         <Link href="/" className={styles.mobileBrand}><BrandMark tone="dark" /></Link>
         <button
           type="button"
           className={styles.menuButton}
-          onClick={() => setOpen((value) => !value)}
+          ref={menuButtonRef}
+          onClick={() => setOpen(true)}
+          aria-label="Menu, workspace navigation"
           aria-expanded={open}
           aria-controls="workspace-primary-navigation"
-        ><span /><span /><b>{itemIndex[activeItem]?.label || "Menu"}</b></button>
+        ><span /><span /><b>Menu</b></button>
       </header>
-      {open && <button type="button" className={styles.backdrop} aria-label="Close navigation" aria-controls="workspace-primary-navigation" onClick={() => setOpen(false)} />}
+      {open && <div className={styles.backdrop} aria-hidden="true" onClick={closeNavigation} />}
 
-      <aside id="workspace-primary-navigation" className={`${styles.rail} ${open ? styles.railOpen : ""}`}>
+      <aside
+        id="workspace-primary-navigation"
+        className={`${styles.rail} ${open ? styles.railOpen : ""}`}
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
+        aria-label={open ? "Workspace navigation" : undefined}
+        onKeyDown={handleNavigationKey}
+      >
+        {open && <button type="button" className={styles.closeButton} ref={closeButtonRef} onClick={closeNavigation}>Close navigation</button>}
         <div className={styles.railTop}>
           <Link href="/" className={styles.brandLink}><BrandMark tone="dark" /></Link>
           <div className={styles.contextBlock}><span>{contextLabel}</span></div>
         </div>
         <nav className={styles.navigation} aria-label="SignalFlow workspace">
-          {NAV_GROUPS.map((group, index) => <div className={styles.navGroup} key={group.label || `group-${index}`}>{group.label && <p>{group.label}</p>}<div>{group.items.map(navItem)}</div></div>)}
+          <div className={styles.navGroup}><div>{NAV_GROUPS[0].items.map(navItem)}</div></div>
+          <details className={styles.navGroup} open={NAV_GROUPS[1].items.some((item) => item.id === activeItem) || undefined}>
+            <summary>{NAV_GROUPS[1].label}</summary>
+            <div>{NAV_GROUPS[1].items.map(navItem)}</div>
+          </details>
         </nav>
-        <div className={styles.railFooter}><div className={styles.statusLine} data-tone={statusTone}><i /><span>{statusLabel}</span></div></div>
+        <div className={styles.railFooter}>{statusLabel && <div className={styles.statusLine} data-tone={statusTone}><i /><span>{statusLabel}</span></div>}</div>
       </aside>
 
-      <div className={styles.mainColumn}>
+      <div className={styles.mainColumn} inert={open}>
         <main id="workspace-content" tabIndex={-1} className={styles.workspaceCanvas}>
-          {activeItem === "today" && (
+          {activeItem === "today" && showOwnerPanel && (
             <OwnerSessionUnlockPanel
               title="Unlock Today to see connected work."
               description="Work saved in this browser stays usable, but GitHub-connected opportunities and reviews need your private owner session. Unlock here and continue on the same page."
             />
           )}
-          {(activeItem === "signals" || activeItem === "plan" || activeItem === "voice") && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow prepare work for you." description="Saving a Signal in this browser works without unlocking. Finding ideas, planning, and writing drafts use your private owner session — unlock here and continue on the same page." />)}
+          {activeItem === "plan" && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow prepare work for you." description="Saving a Signal in this browser works without unlocking. Finding ideas, planning, and writing drafts use your private owner session — unlock here and continue on the same page." />)}
           {activeItem === "create" && (<OwnerSessionUnlockPanel title="Unlock to let SignalFlow write drafts for you." description="You can write your brief now. Writing drafts uses the workspace model, which needs your private owner session — unlock here and continue on the same page. Or add your own temporary API key in step 2." hint="Only for writing drafts — your brief saves here now." />)}
           {activeItem === "connections" && <GithubSourceConnectionPanel />}
           {children}

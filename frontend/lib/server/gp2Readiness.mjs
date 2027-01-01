@@ -4,6 +4,7 @@ import { hostedScreenshotConfigurationStatus } from "./hostedScreenshotProductio
 import { selectHostedInferenceProvider } from "./hostedInferenceProviderSelection.mjs";
 import { ownerAccessConfigurationStatus } from "./ownerAccessPolicy.mjs";
 import { resolveMediaPreviewReceiptSecret } from "./runtimeSigningSecrets.mjs";
+import { readVercelGatewayCredential } from "./vercelRuntimeOidc.mjs";
 
 const UPSTREAM_CONFIGURATION = Object.freeze({
   DATABASE_URL: "database",
@@ -57,6 +58,7 @@ export function gp2ReadinessStatus(env = process.env, {
   vercelOidcAvailable = false,
   vercelGatewayAccess = null,
   captureWorkerAccess = null,
+  inferenceRoute = null,
 } = {}) {
   const github = githubSourceConnectionConfigurationStatus(env);
   const storage = hostedAssetStorageConfigurationStatus(env);
@@ -143,23 +145,17 @@ export function gp2ReadinessStatus(env = process.env, {
     previewSecretReady ? [] : ["SIGNALFLOW_MEDIA_PREVIEW_RECEIPT_SECRET|SIGNALFLOW_ACCESS_KEY"],
   );
 
-  const gatewayCredential = Boolean(vercelOidcAvailable)
-    || present(env, "VERCEL_OIDC_TOKEN")
-    || present(env, "AI_GATEWAY_API_KEY")
-    ? String(env?.AI_GATEWAY_API_KEY || env?.VERCEL_OIDC_TOKEN || "request-scoped-vercel-oidc")
-    : "";
-  const gatewayAccessKnown = Boolean(vercelGatewayAccess)
-    && typeof vercelGatewayAccess.available === "boolean";
-  const gatewayOperational = !gatewayAccessKnown || vercelGatewayAccess.available === true;
-  const selectedInference = selectHostedInferenceProvider({
+  const gatewayAccess = inferenceRoute ? inferenceRoute.gatewayAccess : vercelGatewayAccess;
+  const gatewayAccessKnown = typeof gatewayAccess?.available === "boolean";
+  const gatewayOperational = !gatewayAccessKnown || gatewayAccess.available === true;
+  const selectedInference = inferenceRoute ? inferenceRoute.selected : selectHostedInferenceProvider({
     env,
-    gatewayCredential,
+    gatewayCredential: readVercelGatewayCredential(null, env) || (vercelOidcAvailable ? "request-scoped-vercel-oidc" : ""),
     gatewayOperational,
   });
   const inferenceReady = Boolean(selectedInference);
-  const gatewayBlockedWithoutFallback = Boolean(gatewayCredential)
-    && gatewayAccessKnown
-    && vercelGatewayAccess.available === false
+  const gatewayBlockedWithoutFallback = gatewayAccessKnown
+    && gatewayAccess.available === false
     && !inferenceReady;
   const inferenceMissing = inferenceReady
     ? []
@@ -174,9 +170,12 @@ export function gp2ReadinessStatus(env = process.env, {
     {
       provider: selectedInference?.providerId || (gatewayBlockedWithoutFallback ? "vercel_gateway" : null),
       selectionReason: selectedInference?.reason || null,
-      gatewayStatus: gatewayAccessKnown ? String(vercelGatewayAccess.status || "unknown") : null,
-      gatewayStatusCode: gatewayAccessKnown && Number.isInteger(vercelGatewayAccess.statusCode)
-        ? vercelGatewayAccess.statusCode
+      verification: inferenceReady
+        ? (selectedInference.providerId === "vercel_gateway" && gatewayAccess?.available ? "gateway_eligible" : "configuration_only")
+        : "unavailable",
+      gatewayStatus: gatewayAccessKnown ? String(gatewayAccess.status || "unknown") : null,
+      gatewayStatusCode: gatewayAccessKnown && Number.isInteger(gatewayAccess.statusCode)
+        ? gatewayAccess.statusCode
         : null,
     },
   );

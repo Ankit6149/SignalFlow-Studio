@@ -1,4 +1,5 @@
 import { assertPort } from "../domain/ports.mjs";
+import { lockBrowserStorage } from "./browserStorageLock.mjs";
 import { portableClone, serializeDomainRecord } from "../domain/contracts.mjs";
 import {
   normalizeContentPiece,
@@ -6,6 +7,7 @@ import {
   normalizePlatformVariant,
 } from "../domain/contentPlanning.mjs";
 import { normalizePlatformVariantRevision } from "../domain/platformVariantRevisions.mjs";
+import { canApplyPlatformVariantDecisionStatus } from "../domain/platformVariantReviews.mjs";
 
 const SUPPORTED = new Set(["NarrativeStrategy", "ContentPiece", "PlatformVariant", "PlatformVariantRevision"]);
 
@@ -54,6 +56,13 @@ export function createMemoryContentPlanningRepository(initial = []) {
       records.set(key, record);
       return clone(record);
     },
+    async updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
+      const current = records.get(id);
+      if (current?.kind !== "PlatformVariant" || current.currentRevisionId !== revisionId || current.status === "omitted") return false;
+      if (!canApplyPlatformVariantDecisionStatus(current, status, updatedAt)) return false;
+      records.set(id, normalizePlatformVariant({ ...current, status, updatedAt }));
+      return true;
+    },
     async remove(id) { return records.delete(id); },
   });
 }
@@ -91,18 +100,47 @@ export function createBrowserContentPlanningRepository({ getStorage, key = "sign
   async function upsert(input) {
     const record = normalize(input);
     const id = recordId(record);
-    const items = await list();
+    const items = readRaw().map(normalize);
     assertSameOwner(items.find((item) => recordId(item) === id), record);
     write([record, ...items.filter((item) => recordId(item) !== id)]);
     return clone(record);
   }
   async function remove(id) {
-    const items = await list();
+    const items = readRaw().map(normalize);
     const next = items.filter((item) => recordId(item) !== id);
     write(next);
     return next.length !== items.length;
   }
-  return assertPort("contentPlanningRepository", { list, get, upsert, remove });
+  async function updateCurrentVariantStatus(id, revisionId, status, updatedAt) {
+    const items = readRaw().map(normalize);
+    const index = items.findIndex((item) => recordId(item) === id);
+    const current = items[index];
+    if (current?.kind !== "PlatformVariant" || current.currentRevisionId !== revisionId || current.status === "omitted") return false;
+    if (!canApplyPlatformVariantDecisionStatus(current, status, updatedAt)) return false;
+    items[index] = normalizePlatformVariant({ ...current, status, updatedAt });
+    write(items);
+    return true;
+  }
+  async function replaceVariantIfUnchanged(expected, next, revision = null) {
+    const items = readRaw().map(normalize);
+    const index = items.findIndex((item) => recordId(item) === expected.platformVariantId);
+    const current = items[index];
+    if (current?.kind !== "PlatformVariant" || current.workspaceId !== expected.workspaceId
+      || current.status !== expected.status || current.updatedAt !== expected.updatedAt
+      || current.currentRevisionId !== expected.currentRevisionId) return false;
+    items[index] = next;
+    if (revision) items.push(revision);
+    write(items);
+    return true;
+  }
+  return assertPort("contentPlanningRepository", {
+    list: lockBrowserStorage(key, list),
+    get: lockBrowserStorage(key, get),
+    upsert: lockBrowserStorage(key, upsert),
+    remove: lockBrowserStorage(key, remove),
+    updateCurrentVariantStatus: lockBrowserStorage(key, updateCurrentVariantStatus),
+    replaceVariantIfUnchanged: lockBrowserStorage(key, replaceVariantIfUnchanged),
+  });
 }
 
 export function createStoreBackedContentPlanningRepository({ store, prefix = "content-plan/" } = {}) {

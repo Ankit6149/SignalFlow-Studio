@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import TodayWorkspace from "../../components/TodayWorkspace";
 
 export const metadata = {
@@ -6,5 +7,5 @@ export const metadata = {
 };
 
 export default function TodayPage() {
-  return <TodayWorkspace />;
+  return <Suspense fallback={null}><TodayWorkspace /></Suspense>;
 }

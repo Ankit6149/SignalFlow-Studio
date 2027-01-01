@@ -150,6 +150,29 @@ Only after step 1 passes with genuinely eligible inference:
 Evidence to keep (step 3): counts only — jobs retried, jobs still
 blocked, and any stable safe error codes. No payloads.
 
+### Local PostgreSQL acceptance for recovery and review
+
+The [GP2 preflight](../frontend/package.json) uses synthetic fixtures and SQL
+query doubles. To verify database behavior, apply the repository migrations to a
+fresh disposable local PostgreSQL database and use two independent connections
+with synthetic records. Keep provider and capture requests stubbed.
+
+1. Seed an older job backlog, a due recoverable job, an active lease, and a job in
+   another workspace. Run two recovery workers against the same eligible job.
+   Verify a single claim and confirm the intended workspace and job IDs were
+   processed while unrelated jobs stayed queued.
+2. Stop a worker after it claims a job. Verify the lease prevents an immediate
+   duplicate claim. Advance the fixture time past expiration and reclaim it.
+   Verify that completion and failure from the old lease both affect zero rows.
+3. Race hosted approval with a revision change and with a fresh review. Require
+   Copy to follow the exact current revision and findings. Also interrupt the
+   variant-status write after the approval insert and inspect both Today queues
+   after reload. In a separate case, move the current revision between the
+   hosted edit request's precheck and its write and verify the stale edit is refused.
+
+Record database row counts, selected IDs, and stable result codes. Keep this
+evidence separate from live owner, provider, and deployment acceptance.
+
 ## Step 4 — Verify snapshot and ranked Opportunity (Gate-C step 4)
 
 1. Verify `ProjectContextSnapshot` count is greater than zero for the

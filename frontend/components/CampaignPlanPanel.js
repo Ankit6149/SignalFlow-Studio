@@ -65,6 +65,7 @@ function ContentPieceProduction({
   onGenerate,
   onChanged,
 }) {
+  const [activeVariantId, setActiveVariantId] = useState("");
   const piece = pieceBundle.contentPiece;
   const variants = pieceBundle.variants || [];
   const rows = generationBundle?.variants || variants.map((variant) => ({ variant, currentRevision: null, history: [] }));
@@ -188,7 +189,6 @@ export default function CampaignPlanPanel({ opportunity, selectedAngle }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(formFromStrategy(null));
   const [activeContentPieceId, setActiveContentPieceId] = useState("");
-  const [activeVariantId, setActiveVariantId] = useState("");
   const [addingPiece, setAddingPiece] = useState(false);
   const [pieceForm, setPieceForm] = useState(emptyPieceForm);
 
@@ -401,7 +401,9 @@ export default function CampaignPlanPanel({ opportunity, selectedAngle }) {
 
   if (!opportunity || opportunity.recommendation !== "post") return null;
 
-  if (!selectedAngle) {
+  const { strategy, contentPiece } = bundle;
+
+  if (!selectedAngle && !strategy) {
     return (
       <section className={styles.gate} aria-label="Campaign plan">
         <div><span>CAMPAIGN PLAN</span><strong>Choose the story first.</strong><p>SignalFlow will not spend another reasoning call until you select one suggested direction or write Something else.</p></div>
@@ -409,15 +411,15 @@ export default function CampaignPlanPanel({ opportunity, selectedAngle }) {
     );
   }
 
-  const { strategy, contentPiece } = bundle;
-
   return (
     <section className={styles.panel} aria-labelledby="campaign-plan-title">
       <header className={styles.header}>
         <div>
           <span>CAMPAIGN PLAN · GOLDEN PATH</span>
-          <h3 id="campaign-plan-title">Approve the story before SignalFlow writes platform copy.</h3>
-          <p>The selected angle is already your decision. This layer resolves the core idea, evidence needs, destination exclusions and media need using the exact current Voice profile versions.</p>
+          <h3 id="campaign-plan-title">{contentPiece ? "Review your saved plan and drafts." : "Approve the story before SignalFlow writes platform copy."}</h3>
+          <p>{strategy?.approvalOrigin === "autopilot_policy"
+            ? "SignalFlow used the recommended direction to prepare this plan. Review and approve each draft yourself."
+            : "Review the direction, evidence, destination choices, and media needs in this plan."}</p>
         </div>
         {strategy && <small>Strategy r{strategy.strategyRevision} · {titleCase(strategy.status)}</small>}
       </header>

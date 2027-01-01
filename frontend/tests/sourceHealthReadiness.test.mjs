@@ -101,7 +101,7 @@ test("notes, repository, documents, and canonical SourceArtifacts share one read
 
   const repositoryAfter = createSourceHealthReport({
     repoUrl: "https://github.com/Ankit6149/SignalFlow-Studio",
-    repoContext: { name: "SignalFlow-Studio" },
+    repoContext: { rawContext: "README describes the source project." },
     verificationComplete: true,
   });
   assert.equal(repositoryAfter.status, SOURCE_HEALTH_STATUSES.READY);
@@ -122,6 +122,23 @@ test("repository verification failure blocks repo-only generation", () => {
   assert.equal(report.status, SOURCE_HEALTH_STATUSES.BLOCKED);
   assert.equal(report.entries[0].status, SOURCE_HEALTH_ENTRY_STATUSES.FAILED);
   assert.equal(report.entries[0].issueCode, "repository_unavailable");
+});
+
+test("repository metadata without readable source cannot unlock generation", () => {
+  const repoContext = { repo: "SignalFlow-Studio", rawContext: "", importantFiles: [] };
+  const input = {
+    repoUrl: "https://github.com/Ankit6149/SignalFlow-Studio",
+    repoContext,
+    verificationComplete: true,
+  };
+  const report = createSourceHealthReport(input);
+  assert.equal(report.status, SOURCE_HEALTH_STATUSES.BLOCKED);
+  assert.equal(report.entries[0].status, SOURCE_HEALTH_ENTRY_STATUSES.FAILED);
+  assert.equal(report.entries[0].issueCode, "repository_unavailable");
+  const withNotes = createSourceHealthReport({ ...input, notes: "Owner-authored evidence." });
+  assert.equal(withNotes.status, SOURCE_HEALTH_STATUSES.READY);
+  assert.equal(withNotes.counts.usable, 1);
+  assert.equal(withNotes.counts.failed, 1);
 });
 
 test("mixed usable source stays ready while failed links remain visible", () => {

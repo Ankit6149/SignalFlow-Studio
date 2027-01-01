@@ -19,8 +19,8 @@ test("exact revision review UI uses application services and exposes the intende
   assert.match(component, /Approve exact revision/);
   assert.match(component, /Reject exact revision/);
   assert.match(component, /reviewRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
-  assert.match(component, /editCurrentVariant/);
-  assert.match(component, /requestChange\(variant\.platformVariantId, instruction\)/);
+  assert.match(component, /editCurrentVariant\(variant\.platformVariantId, \{[^}]*expectedCurrentRevisionId: revision\.platformVariantRevisionId/);
+  assert.match(component, /requestChange\(variant\.platformVariantId, instruction, \{\s*expectedCurrentRevisionId: revision\.platformVariantRevisionId/);
   assert.match(component, /approveRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
   assert.match(component, /rejectRevision\(variant\.platformVariantId, revision\.platformVariantRevisionId/);
   assert.match(component, /expectedCurrentRevisionId:\s*revision\.platformVariantRevisionId/);
@@ -49,9 +49,10 @@ test("stale Plan judgment refreshes instead of acting on a newer unseen revision
 test("blocking review or unresolved exact media prevents approval while an unreviewed revision cannot be approved from the UI", async () => {
   const component = await source("../components/PlatformReviewPanel.js");
   assert.match(component, /const blocked = review\?\.overallVerdict === "block"/);
-  assert.match(component, /const mediaApprovalBlocked = Boolean\(revision\.mediaBindings\?\.length && !mediaPreviewState\.ready\)/);
-  assert.match(component, /if \(mediaPreviewState\.required && !mediaPreviewState\.ready\)/);
-  assert.match(component, /disabled=\{Boolean\(busy\) \|\| !review \|\| blocked \|\| mediaApprovalBlocked\}/);
+  assert.match(component, /const previewReady = mediaPreviewState\.revisionId === revisionId && mediaPreviewState\.ready/);
+  assert.match(component, /const mediaApprovalBlocked = Boolean\(revision\.mediaBindings\?\.length && !previewReady\)/);
+  assert.match(component, /if \(mediaApprovalBlocked\)/);
+  assert.match(component, /disabled=\{Boolean\(busy\) \|\| !review \|\| blocked \|\| mediaApprovalBlocked \|\| sourceChanged\}/);
   assert.match(component, /mediaApprovalBlocked \? "Resolve exact media preview" : blocked \? "Resolve blockers first" : revision\.mediaBindings\?\.length \? "Approve exact text \+ media" : "Approve exact revision"/);
 });
 

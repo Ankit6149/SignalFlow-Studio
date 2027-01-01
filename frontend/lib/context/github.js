@@ -1,4 +1,4 @@
-import { planRepositoryFiles, shouldIncludeFile } from "./fileFilter";
+import { planRepositoryFiles, shouldIncludeFile } from "./fileFilter.js";
 import { parseGitHubUrl } from "./githubUrl.mjs";
 
 export { parseGitHubUrl } from "./githubUrl.mjs";
@@ -65,7 +65,7 @@ export async function ingestGitHubRepo(repoUrl, customToken = null) {
   }
 
   let treeData = null;
-  const branchCandidates = Array.from(new Set([defaultBranch, "main", "master"].filter(Boolean)));
+  const branchCandidates = urlBranch ? [urlBranch] : [...new Set([defaultBranch, "main", "master"].filter(Boolean))];
   let lastTreeError = null;
   for (const candidate of branchCandidates) {
     try {
@@ -134,6 +134,10 @@ export async function ingestGitHubRepo(repoUrl, customToken = null) {
       }
 
       let content = await response.text();
+      if (!content.trim()) {
+        diagnostics.failed.push({ path: file.path, reason: "empty_file" });
+        continue;
+      }
       if (content.length > 8000) {
         diagnostics.truncated.push({ path: file.path, originalCharacters: content.length, keptCharacters: 8000 });
         content = `${content.slice(0, 8000)}\n\n... [File truncated by SignalFlow's repository context budget]`;
@@ -201,6 +205,11 @@ export async function ingestGitHubRepo(repoUrl, customToken = null) {
     for (const file of importantFiles) {
       rawContext += `\n--- File: ${file.path} ---\n${file.content}\n`;
     }
+  }
+
+  if (!importantFiles.length) {
+    warnings.push("No readable file content was available for the selected repository revision.");
+    rawContext = "";
   }
 
   return {

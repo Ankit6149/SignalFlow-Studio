@@ -326,3 +326,7 @@ export function attachContentSignalReferences(signal, { sourceArtifactIds, asset
     assetIds: assetIds === undefined ? current.assetIds : assetIds,
   }, now);
 }
+
+export function canSaveHostedSignal(privacyClassification) {
+  return privacyClassification === PRIVACY_CLASSES.WORKSPACE_PRIVATE || privacyClassification === PRIVACY_CLASSES.PUBLIC;
+}

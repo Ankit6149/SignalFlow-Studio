@@ -19,6 +19,7 @@ function revisionText(revision) {
 
 function revisionOriginLabel(revision) {
   if (revision?.editProvenance?.restoredFromRevisionId) return "Restored";
+  if (revision?.origin === "assistant_supplied") return "Assistant supplied";
   if (revision?.origin === "edited") return "Owner edit";
   if (revision?.origin === "ai_revised") return "AI change";
   if (revision?.origin === "media_rebound") return "Media rebound";
@@ -97,7 +98,7 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
       if (successText) setMessage({ type: "success", text: successText });
       return result;
     } catch (error) {
-      if (["stale_revision_context", "preview_receipt_expired"].includes(error?.code)) {
+      if (["stale_revision_context", "stale_generation_context", "stale_review_context", "stale_decision_context", "stale_assistant_draft_source", "preview_receipt_expired"].includes(error?.code)) {
         if (error.code === "preview_receipt_expired") setPreviewGeneration((value) => value + 1);
         await onChanged?.();
       }
@@ -117,6 +118,9 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
   }
 
   if (!variant || !revision) return null;
+  if (reviewBundle?.sourceCurrent === false) {
+    return <p role="status" className={styles.reviewGate}>Source changed. The saved text is available for reference. Open the current opportunity and review its evidence before starting a new plan revision.</p>;
+  }
 
   const previewBelongsToRevision = mediaPreviewState.revisionId === revisionId;
   const mediaApprovalBlocked = Boolean(requiredMediaPending || (revision.mediaBindings?.length && (
@@ -193,6 +197,7 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
       "approve",
       () => client.approveRevision(variant.platformVariantId, revisionId, {
         expectedCurrentRevisionId: revisionId,
+        expectedReviewId: review.platformVariantReviewId,
         visibleMedia: mediaPreviewState.visibleMedia || [],
       }),
       revision.mediaBindings?.length
@@ -237,8 +242,11 @@ export default function HostedPlatformRevisionReviewPanel({ entry, client, onCha
     {!review ? (
       requiredMediaPending ? null : (
         <div className={styles.reviewGate}>
-          <div><span>EXACT CHECK RECOVERY</span><p>Automatic exact checks did not complete for immutable revision {revision.revisionNumber}. Retry them without changing the revision.</p></div>
-          <button type="button" onClick={runChecks} disabled={Boolean(busy)}>{busy === "review" ? "Checking…" : "Retry exact checks"}</button>
+          <div>{revision.assistantDraftProvenance
+            ? <p>Run evidence and authenticity checks before deciding on this revision.</p>
+            : <><span>EXACT CHECK RECOVERY</span><p>Automatic exact checks did not complete for immutable revision {revision.revisionNumber}. Retry them without changing the revision.</p></>}
+          </div>
+          <button type="button" onClick={runChecks} disabled={Boolean(busy)}>{busy === "review" ? "Checking…" : revision.assistantDraftProvenance ? "Run exact checks" : "Retry exact checks"}</button>
         </div>
       )
     ) : (

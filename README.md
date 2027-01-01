@@ -6,7 +6,7 @@ SignalFlow Studio is evolving into a **content operating system for people who w
 
 SignalFlow Studio is a review-first content preparation tool for developers and independent creators. Its accepted owner workflow turns a manual thought, lesson, or release note into evidence-backed LinkedIn and X drafts, then lets you approve the exact revision and copy it for manual publication.
 
-- **Try the workflow:** [accepted GP1 loop](#try-the-accepted-gp1-loop-about-3-minutes) (requires an unlocked owner session and a configured model route).
+- **Try the workflow:** [browser-local GP1 loop](#try-the-browser-local-gp1-loop-about-3-minutes) (requires an unlocked owner session and a configured model route).
 - **Product website:** [signal-flow-studio.vercel.app](https://signal-flow-studio.vercel.app/) — development project; public access and production publishing are not implied.
 - **Implementation scope:** [current implemented foundation](#current-implemented-foundation).
 - **Demo and launch evidence:** [launch kit](docs/LAUNCH_KIT.md).
@@ -99,15 +99,20 @@ Some underlying records, adapters, and bounded worker/capture foundations for la
 
 Future architecture in `docs/` is a build contract, **not a capability claim**.
 
-### Try the accepted GP1 loop (about 3 minutes)
+### Try the browser-local GP1 loop (about 3 minutes)
 
 The demonstrated loop today is the browser-local owner Golden Path 1. With an unlocked owner session and one configured real model route:
 
-1. Open **Signals** and capture one honest thought, lesson, or release note from work you actually did.
-2. Click **Prepare for review**. SignalFlow first judges whether the Signal is worth saying at all; "do not post" is a valid outcome.
-3. Choose an offered angle or write "Something else", then read the LinkedIn/X drafts with their evidence and authenticity notes.
-4. In **Today**, approve the exact visible revision (or request a change or reject it). Approval binds that exact revision, never "latest".
-5. Copy the exact approved text and post it yourself. SignalFlow prepares everything up to your judgment; the final post action stays yours.
+1. From the landing page, choose **Capture your first Signal**. Enter a thought or choose **Use an example**, then select **Save thought**. Your thought is saved in this browser.
+2. On the saved thought, select **Prepare for review**. If asked to unlock, unlock beside the thought and select **Prepare for review** again. For first-time Voice setup, choose **Set up Voice**, **Save Voice**, and **Back to your thought**, then select **Prepare for review** again. SignalFlow may ask for a decision in Plan or recommend keeping the thought as a note.
+3. Select **Review drafts** on the saved thought. Read the LinkedIn and X drafts and approve each exact version you want to use. If you refresh Capture, open **Review drafts** again from the same thought.
+4. Under **Ready to copy**, use **Copy LinkedIn text** or **Copy X text**. **View approved text** opens selectable text for manual copying. Refreshing Review in the same browser retains the approved drafts.
+
+Drafting requires a permitted model route. If SignalFlow reports that drafting needs a working model route, your thought stays saved even after a refresh. Return to that thought and select **Prepare for review** after the owner restores the route. A hosted deployment without an owner lock reports that owner access must be set up.
+
+Device-private and Restricted thoughts stay in this browser. After an interruption, choose **Resume drafts** on the saved thought when available. Use **Retry destination** or **Retry checks** for the unfinished draft. Reopening it and reloading the page do not restart drafting.
+
+The first-use regression uses synthetic inference responses and browser-local storage. Current browsers with Web Locks serialize updates to the Capture, Opportunity, Plan, Review, and prepared history stores across tabs in the same browser profile. Live owner sign-in, real-provider drafting, and hosted database recovery and concurrent approval still require separate acceptance.
 
 SignalFlow also installs as a PWA that opens on Today for review (standalone display with Review/Capture/Create shortcuts). The PWA service worker provides an offline shell only; API, owner-session, and model traffic always uses the network. Android is served by this installable PWA.
 
@@ -556,9 +561,34 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-Then run the 3-minute first-Signal demo under "Try the accepted GP1 loop" above. The running app can also be installed as a PWA from the browser; it opens on Today for review.
+Then follow the [browser-local GP1 quickstart](#try-the-browser-local-gp1-loop-about-3-minutes). You can install the running app as a PWA from the browser and open it on Today for review.
 
 Copy `frontend/.env.example` to `frontend/.env.local` and configure the chosen provider. Never commit credentials or prefix server secrets with `NEXT_PUBLIC_`.
+
+### Use one workspace from the browser and MCP
+
+Open **Capture** on your owner deployment, choose **Save to workspace**, then
+use `signalflow_list_workspace_thoughts` in an [MCP client connected to that
+same origin](mcp/README.md). Both actions use shared storage and run no model.
+Opening the first Plan for a thought or preparing new drafts requires a
+configured model route. Follow the [public GitHub walkthrough](docs/WORKSPACE_THOUGHTS.md#start-with-public-github-evidence)
+to keep the link with the drafted observation.
+
+For a new deployment, shared storage needs a Neon connection string. The
+current database adapter sends SQL over Neon's HTTP interface. A plain local
+PostgreSQL server only exposes the native PostgreSQL protocol. Set
+`DATABASE_URL` and `SIGNALFLOW_ACCESS_KEY` in the server's private environment,
+and set `NEXTAUTH_URL` to the origin you'll open in the browser. If you keep
+that configuration in `frontend/.env.local`, apply the schema from `frontend`
+before starting the app:
+
+```bash
+node --env-file=.env.local scripts/migrate-database.mjs
+```
+
+Use the server's configured owner access key to unlock the browser. The MCP
+process uses its own private copy of that same key. [Workspace workflow and
+acceptance details](docs/WORKSPACE_THOUGHTS.md).
 
 ## Verification
 

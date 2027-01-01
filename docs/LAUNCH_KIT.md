@@ -42,8 +42,8 @@ your own recent work — never a fabricated result.
 | Time | On screen | Narration (say this, or close to it) |
 | --- | --- | --- |
 | 0:00–0:10 | Landing (`/`) → open Signals (`/signals`) | "I shipped something small today. Instead of stopping to write a post about it, I capture it as a Signal." |
-| 0:10–0:25 | Type the Signal in plain words; click **Prepare for review** | "One thought, in my own words. **Prepare for review** asks SignalFlow to judge it first — is this even worth saying?" |
-| 0:25–0:40 | Angle choices appear; pick one (or write "Something else") | "It proposes angles and explains the trade-offs. I keep the judgment; I pick the story — or I write my own." |
+| 0:10–0:25 | Type a thought, choose **Save thought**, then choose **Prepare for review** on the saved thought | "I save the thought in this browser. Then I ask SignalFlow whether it's worth sharing." |
+| 0:25–0:40 | If SignalFlow asks you to choose a direction, open Plan. Otherwise, wait for **Review drafts** on the saved thought. | "SignalFlow can use a clear recommendation. When a direction needs my judgment, I can pick an angle or write my own." |
 | 0:40–0:55 | LinkedIn/X drafts with evidence and authenticity notes | "Drafts are written against my saved Voice and checked for evidence and authenticity on this exact revision — not a vibe, a specific text." |
 | 0:55–1:10 | Today (`/today`): read the exact revision; approve it (or request a change / reject) | "In Today I approve the exact visible revision. If I edit it, it needs my judgment again. Approval never means 'whatever is latest'." |
 | 1:10–1:20 | Copy the exact approved text; paste it into LinkedIn or X yourself | "Then I copy the exact approved text and post it myself. SignalFlow prepared everything up to the judgment — I still press post." |
@@ -75,9 +75,10 @@ actually shows. No mockups, no roadmap screens, no cropped-out
 warnings, no sped-up "automation" montage.
 
 1. Landing hero at `/` with the visible entry into Signals.
-2. Signals at `/signals`: the Signal you typed and the
-   **Prepare for review** control.
-3. The angle choice moment, including the "Something else" option.
+2. Signals at `/signals`: **Save thought**, then **Prepare for review**
+   on the saved thought.
+3. **Review drafts** on the saved thought. If preparation asks for a
+   direction first, show the angle choice in Plan.
 4. A LinkedIn or X draft beside its evidence/authenticity notes.
 5. Today at `/today`: the exact revision with Approve / Request
    change / Reject visible.

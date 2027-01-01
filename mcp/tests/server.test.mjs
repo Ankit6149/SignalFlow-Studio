@@ -61,12 +61,13 @@ test("stdio server enforces lifecycle, initializes, and lists SignalFlow tools",
   assert.equal(initializeResponse.result.protocolVersion, "2025-11-25");
   assert.equal(initializeResponse.result.serverInfo.name, "signalflow-studio");
   assert.equal(initializeResponse.result.capabilities.tools.listChanged, false);
+  assert.equal(initializeResponse.result.capabilities.resources.subscribe, false);
 
   send(child, { jsonrpc: "2.0", method: "notifications/initialized", params: {} });
   send(child, { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
 
   const toolList = await waitForLine(lines, (message) => message.id === 2);
-  assert.equal(toolList.result.tools.length, 14);
+  assert.equal(toolList.result.tools.length, 20);
   assert.equal(toolList.result.tools[0].name, "signalflow_capabilities");
   assert.equal(toolList.result.tools[3].name, "signalflow_validate_campaign_input");
   assert.equal(toolList.result.tools[4].name, "signalflow_build_strategy");
@@ -77,6 +78,26 @@ test("stdio server enforces lifecycle, initializes, and lists SignalFlow tools",
   assert.equal(toolList.result.tools[9].name, "signalflow_export_campaign");
   assert.equal(toolList.result.tools[10].name, "signalflow_start_campaign");
   assert.equal(toolList.result.tools[13].name, "signalflow_create_campaign");
+  assert.deepEqual(toolList.result.tools.slice(14, 19).map(({ name }) => name), [
+    "signalflow_list_workspace_thoughts",
+    "signalflow_save_workspace_thought",
+    "signalflow_list_workspace_opportunities",
+    "signalflow_get_workspace_plan",
+    "signalflow_get_approved_copy",
+  ]);
+  assert.equal(toolList.result.tools[18].annotations.readOnlyHint, true);
+  assert.ok(toolList.result.tools[18].inputSchema.required.includes("platformVariantRevisionId"));
+
+  send(child, { jsonrpc: "2.0", id: 4, method: "resources/list" });
+  const resources = (await waitForLine(lines, ({ id }) => id === 4)).result.resources;
+  assert.equal(resources.length, 1);
+  assert.equal(resources[0].uri, "signalflow://guide/workspace");
+  send(child, { jsonrpc: "2.0", id: 5, method: "resources/read", params: { uri: resources[0].uri } });
+  const guide = (await waitForLine(lines, ({ id }) => id === 5)).result.contents[0];
+  assert.equal(guide.mimeType, "text/markdown");
+  assert.match(guide.text, /signalflow_get_approved_copy/);
+  send(child, { jsonrpc: "2.0", id: 6, method: "resources/read", params: { uri: "signalflow://missing" } });
+  assert.equal((await waitForLine(lines, ({ id }) => id === 6)).error.code, -32002);
 
   send(child, {
     jsonrpc: "2.0",

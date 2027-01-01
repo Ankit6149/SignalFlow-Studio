@@ -58,6 +58,7 @@ export function createBrowserHostedContentOpportunityClient({ fetchImpl = global
     setCustomAngle: (opportunityId, customAngle) => mutate({ action: "custom_angle", opportunityId, customAngle }),
     rejectOpportunity: (opportunityId) => mutate({ action: "reject", opportunityId }),
     snoozeOpportunity: (opportunityId, snoozedUntil) => mutate({ action: "snooze", opportunityId, snoozedUntil }),
+    evaluateSignal: (signalId) => mutate({ action: "evaluate", signalId }),
     refreshSignal: (signalId) => mutate({ action: "refresh", signalId }),
   });
 }

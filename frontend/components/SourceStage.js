@@ -89,7 +89,7 @@ export default function SourceStage({
         <div className="upload-zone__icon">＋</div>
         <div>
           <strong>Add source files</strong>
-          <span>We read text and code; images are kept as attachments, not read.</span>
+          <span>SignalFlow reads text and code. Images add source references only.</span>
         </div>
         <span className="text-button" aria-hidden="true">
           Browse
@@ -135,7 +135,7 @@ export default function SourceStage({
             <strong>Your files</strong>
             <span>{sourceArtifactSummary.usable_evidence || 0} read</span>
             <i />
-            <span>{sourceArtifactSummary.reference_only || 0} kept as attachments</span>
+            <span>{sourceArtifactSummary.reference_only || 0} source references</span>
             {(sourceArtifactSummary.processing || 0) > 0 && (
               <>
                 <i />

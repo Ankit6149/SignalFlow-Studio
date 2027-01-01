@@ -13,6 +13,7 @@ const ACTIONS = new Set([
   "generate_variant",
   "regenerate_variant",
   "edit_revision",
+  "save_assistant_draft",
   "produce_screenshot",
   "review_revision",
   "approve_revision",
@@ -77,6 +78,11 @@ function statusFor(error) {
   const code = String(error?.code || "");
   if ([
     "stale_revision_context",
+    "stale_generation_context",
+    "stale_generation_source",
+    "generation_in_progress",
+    "stale_review_context",
+    "stale_decision_context",
     "stale_planning_contract",
     "review_required",
     "review_blocked",
@@ -85,6 +91,7 @@ function statusFor(error) {
     "preview_receipt_expired",
     "preview_receipt_identity_mismatch",
   ].includes(code)) return 409;
+  if (code === "inference_privacy_route_denied") return 403;
   if (["platform_review_invalid_request", "platform_variant_omitted", "revision_already_current", "preview_receipt_invalid"].includes(code)) return 400;
   if (["voice_profile_required"].includes(code)) return 409;
   if (["preview_receipt_secret_unconfigured"].includes(code)) return 503;
@@ -94,12 +101,14 @@ function statusFor(error) {
 
 function publicError(error) {
   const status = statusFor(error);
-  return json({
-    ok: false,
-    code: String(error?.code || "hosted_platform_review_failed"),
-    error: status >= 500
-      ? "SignalFlow could not access the hosted platform review workspace."
-      : String(error?.message || "The platform review action could not be completed."),
+  const code = String(error?.code || "hosted_platform_review_failed");
+  let message = String(error?.message || "The platform review action could not be completed.");
+  if (code === "inference_route_unavailable") {
+    message = "Configure a model route in Settings to run checks or prepare drafts, then try again.";
+  } else if (status >= 500) {
+    message = "SignalFlow could not access the hosted platform review workspace.";
+  }
+  return json({ ok: false, code, error: message,
   }, status);
 }
 
@@ -111,12 +120,14 @@ async function responseBundle(apps, contentPieceId) {
   const generation = await apps.generationApplication.getGenerationBundle(contentPieceId);
   const variants = [];
   for (const entry of generation.variants) {
-    variants.push({
-      ...entry,
-      review: entry.currentRevision
-        ? await apps.reviewApplication.getReviewBundle(entry.variant.platformVariantId)
-        : null,
-    });
+    if (!entry.currentRevision) {
+      variants.push({ ...entry, review: null });
+      continue;
+    }
+    const revisionId = entry.currentRevision.platformVariantRevisionId;
+    const review = await apps.reviewApplication.getReviewBundleForRevision(entry.variant.platformVariantId, revisionId);
+    if (!review.isCurrent || review.revision?.platformVariantRevisionId !== revisionId) throw staleRevisionError();
+    variants.push({ ...entry, variant: review.variant, review });
   }
   return { contentPiece: generation.contentPiece, variants };
 }
@@ -126,15 +137,6 @@ function staleRevisionError() {
   error.code = "stale_revision_context";
   error.status = 409;
   return error;
-}
-
-async function assertExpectedCurrent(apps, platformVariantId, expectedCurrentRevisionId) {
-  const expected = opaque(expectedCurrentRevisionId, "expectedCurrentRevisionId");
-  const bundle = await apps.reviewApplication.getReviewBundle(platformVariantId);
-  if (!bundle.revision || bundle.revision.platformVariantRevisionId !== expected || !bundle.isCurrent) {
-    throw staleRevisionError();
-  }
-  return bundle;
 }
 
 function mediaConfirmationError(message) {
@@ -282,7 +284,7 @@ function safeScreenshotResult(result, autoReview = null) {
 }
 
 async function automaticallyReviewRevision(apps, revision, destination = null) {
-  if (!revision) return null;
+  if (!revision || revision.assistantDraftProvenance) return null;
   return apps.preparationReviewApplication.reviewExactRevision(revision, { destination });
 }
 
@@ -290,8 +292,14 @@ export async function GET(request) {
   const accessError = requireOwnerAccess(request);
   if (accessError) return accessError;
   try {
-    const contentPieceId = opaque(new URL(request.url).searchParams.get("contentPieceId"), "contentPieceId");
+    const params = new URL(request.url).searchParams;
+    const contentPieceId = opaque(params.get("contentPieceId"), "contentPieceId");
     const apps = applications(request);
+    if (params.has("assistantDraftVariantId")) {
+      const platformVariantId = opaque(params.get("assistantDraftVariantId"), "assistantDraftVariantId");
+      const assistantDraft = await apps.generationApplication.previewAssistantDraft(contentPieceId, platformVariantId);
+      return json({ ok: true, workspaceId: apps.workspaceId, contentPieceId, assistantDraft });
+    }
     return json({
       ok: true,
       workspaceId: apps.workspaceId,
@@ -321,7 +329,7 @@ export async function POST(request) {
 
     if (action === "generate_ready") {
       const contentPieceId = opaque(body.contentPieceId, "contentPieceId");
-      const result = await apps.generationApplication.generateReadyVariants(contentPieceId);
+      const result = await apps.generationApplication.generateReadyVariants(contentPieceId, { resumeInterrupted: true });
       const reviewPreparation = await apps.preparationReviewApplication.ensureContentPieceReviewed(contentPieceId);
       return json({
         ok: true,
@@ -337,6 +345,16 @@ export async function POST(request) {
 
     const platformVariantId = opaque(body.platformVariantId, "platformVariantId");
 
+    if (action === "save_assistant_draft") {
+      const contentPieceId = opaque(body.contentPieceId, "contentPieceId");
+      const previewToken = opaque(body.previewToken, "previewToken", 64);
+      const revision = await apps.generationApplication.saveAssistantDraft(contentPieceId, platformVariantId, {
+        previewToken,
+        content: body.content,
+      });
+      return json({ ok: true, workspaceId: apps.workspaceId, action, revision });
+    }
+
     if (action === "generate_variant") {
       const revision = await apps.generationApplication.generateVariant(platformVariantId, { refresh: false });
       const autoReview = await automaticallyReviewRevision(apps, revision);
@@ -344,15 +362,16 @@ export async function POST(request) {
     }
 
     if (action === "regenerate_variant") {
-      await assertExpectedCurrent(apps, platformVariantId, body.expectedCurrentRevisionId);
-      const revision = await apps.generationApplication.regenerateVariant(platformVariantId);
+      const expectedCurrentRevisionId = opaque(body.expectedCurrentRevisionId, "expectedCurrentRevisionId");
+      const revision = await apps.generationApplication.regenerateVariant(platformVariantId, { expectedCurrentRevisionId });
       const autoReview = await automaticallyReviewRevision(apps, revision);
       return json({ ok: true, workspaceId: apps.workspaceId, action, revision, autoReview: safeAutoReview(autoReview) });
     }
 
     if (action === "edit_revision") {
-      await assertExpectedCurrent(apps, platformVariantId, body.expectedCurrentRevisionId);
+      const expectedCurrentRevisionId = opaque(body.expectedCurrentRevisionId, "expectedCurrentRevisionId");
       const revision = await apps.reviewApplication.editCurrentVariant(platformVariantId, {
+        expectedCurrentRevisionId,
         content: body.content,
         segments: Array.isArray(body.segments) ? body.segments : [],
         format: body.format || null,
@@ -394,9 +413,12 @@ export async function POST(request) {
     }
 
     if (action === "approve_revision") {
+      if (platformVariantRevisionId !== expectedCurrentRevisionId) throw staleRevisionError();
+      const expectedReviewId = opaque(body.expectedReviewId, "expectedReviewId");
       await requireMediaSafeApproval(apps, platformVariantId, platformVariantRevisionId, body.visibleMedia);
       const approval = await apps.reviewApplication.approveRevision(platformVariantId, platformVariantRevisionId, {
         expectedCurrentRevisionId,
+        expectedReviewId,
         note: String(body.note || "").trim(),
       });
       return json({ ok: true, workspaceId: apps.workspaceId, action, approval });

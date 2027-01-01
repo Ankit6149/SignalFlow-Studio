@@ -176,12 +176,12 @@ export default function LandingPage() {
           <div className={styles.heroCopy}>
             <span className={styles.eyebrow}>For builders who ship more than they post</span>
             <h1>Turn one thing you learned this week into a LinkedIn and X post you'd actually sign.</h1>
-            <p>Write a thought, lesson, or milestone — that's a Signal. SignalFlow drafts both posts in your voice and shows you the exact words. Nothing is copyable until you approve it, and nothing auto-posts: you copy the approved text and post it yourself.</p>
+            <p>Write a thought, lesson, or milestone — that's a Signal. SignalFlow checks whether it’s worth sharing and prepares LinkedIn and X drafts where they fit. Review the exact words, approve the drafts you want, then copy them to post yourself.</p>
             <div className={styles.heroActions}>
               <a href="/signals">Capture your first Signal</a>
               <a href="#why">See what makes it different</a>
             </div>
-            <p className={styles.heroMicrocopy}>Saves in this browser. Drafts need your private owner key. No account, no auto-posting.</p>
+            <p className={styles.heroMicrocopy}>Save a thought in this browser. Drafting requires owner access and a configured model.</p>
             <div className={styles.heroProof}>
               <span>1 Signal → LinkedIn + X drafts</span>
               <span>Approve the exact words first</span>
@@ -189,7 +189,7 @@ export default function LandingPage() {
             </div>
           </div>
           <ProductTheatre />
-          <p className={styles.exampleCaption}>Example only. In Studio, SignalFlow writes this from your Signal and your Voice. <a href="/signals">Try it with your own thought →</a></p>
+          <p className={styles.exampleCaption}>The walkthrough uses sample drafts. <a href="/signals">Capture your own thought →</a></p>
         </section>
 
         <section className={styles.statementSection} id="why">
@@ -225,7 +225,7 @@ export default function LandingPage() {
         <section className={styles.controlSection} id="control">
           <div className={styles.sectionHeader}>
             <div><span>Human control</span><h2>SignalFlow does the middle work. You make the call.</h2></div>
-            <p>SignalFlow drafts and prepares. Nothing is copyable until you approve the exact words, and posting stays in your hands.</p>
+            <p>Approve the exact words to unlock the copy action. You decide when and where to post.</p>
           </div>
           <div className={styles.principleGrid}>
             {PRINCIPLES.map(([title, body], index) => <article key={title}><span>{String(index + 1).padStart(2, "0")}</span><h3>{title}</h3><p>{body}</p></article>)}

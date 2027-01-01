@@ -15,10 +15,10 @@ test("hero names the reader, the outcome, and defines a Signal in plain words", 
   assert.match(landing, /For builders who ship more than they post/);
   assert.match(landing, /Turn one thing you learned this week into a LinkedIn and X post you'd actually sign\./);
   assert.match(landing, /Write a thought, lesson, or milestone — that's a Signal\./);
-  assert.match(landing, /SignalFlow drafts both posts in your voice and shows you the exact words\./);
-  assert.match(landing, /Nothing is copyable until you approve it/);
-  assert.match(landing, /nothing auto-posts: you copy the approved text and post it yourself/);
-  assert.match(landing, /Saves in this browser\. Drafts need your private owner key\. No account, no auto-posting\./);
+  assert.match(landing, /prepares LinkedIn and X drafts where they fit/);
+  assert.match(landing, /Approve the exact words to unlock the copy action/);
+  assert.match(landing, /copy them to post yourself/);
+  assert.match(landing, /Save a thought in this browser\. Drafting requires owner access and a configured model\./);
 });
 
 test("hero proof strip states the loop and no longer sells GitHub capture", () => {
@@ -54,8 +54,8 @@ test("worked example is honestly labelled and changes only on user click", () =>
   assert.match(landing, /Worked example — try the approval step/);
   assert.doesNotMatch(landing, /Live story flow/);
   assert.doesNotMatch(landing, /setInterval|setTimeout/);
-  assert.match(landing, /Example only\. In Studio, SignalFlow writes this from your Signal and your Voice\./);
-  assert.match(landing, /<a href="\/signals">Try it with your own thought/);
+  assert.match(landing, /The walkthrough uses sample drafts\./);
+  assert.match(landing, /<a href="\/signals">Capture your own thought/);
 });
 
 test("demo gates Copy behind approval state and copies via the clipboard with a fallback", () => {

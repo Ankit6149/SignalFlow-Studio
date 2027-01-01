@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { assertPort } from "../domain/ports.mjs";
 import {
   normalizePlatformVariantApproval,
   normalizePlatformVariantReview,
+  platformVariantApprovalSubmissionKey,
 } from "../domain/platformVariantReviews.mjs";
 import { stableStringify } from "../domain/contracts.mjs";
 
@@ -116,20 +118,9 @@ export function createPostgresContentReviewRepository({ database, workspaceId } 
     return rows[0] ? rowRecord(rows[0]) : null;
   }
 
-  async function upsert(input) {
-    const record = assertOwned(input);
+  async function insert(record) {
     const id = recordId(record);
     const meta = metadata(record);
-    const existing = await get(id);
-    if (existing) {
-      if (stableStringify(existing) !== stableStringify(record)) {
-        const error = new Error(`${record.kind} ${id} is immutable and cannot be rewritten.`);
-        error.code = "content_review_immutable_conflict";
-        throw error;
-      }
-      return existing;
-    }
-
     const rows = resultRows(await db.query(`
 INSERT INTO sf_content_review_records (
   record_id, workspace_id, record_kind, platform_variant_id,
@@ -155,15 +146,47 @@ RETURNING *`, [
       meta.createdAt,
       meta.updatedAt,
     ]));
+    return rows[0] ? rowRecord(rows[0]) : null;
+  }
 
-    if (rows.length !== 1) {
-      const concurrent = await get(id);
-      if (concurrent && stableStringify(concurrent) === stableStringify(record)) return concurrent;
-      const error = new Error(`Content review record ${id} could not be persisted immutably.`);
-      error.code = "content_review_persistence_failed";
-      throw error;
+  function persistenceError(id) {
+    const error = new Error(`Content review record ${id} could not be persisted immutably.`);
+    error.code = "content_review_persistence_failed";
+    return error;
+  }
+
+  async function upsert(input) {
+    const record = assertOwned(input);
+    const id = recordId(record);
+    const existing = await get(id);
+    if (existing) {
+      if (stableStringify(existing) !== stableStringify(record)) {
+        const error = new Error(`${record.kind} ${id} is immutable and cannot be rewritten.`);
+        error.code = "content_review_immutable_conflict";
+        throw error;
+      }
+      return existing;
     }
-    return rowRecord(rows[0]);
+    const saved = await insert(record);
+    if (saved) return saved;
+    const concurrent = await get(id);
+    if (concurrent && stableStringify(concurrent) === stableStringify(record)) return concurrent;
+    throw persistenceError(id);
+  }
+
+  async function upsertExactApproval(input) {
+    const record = assertOwned(input);
+    const key = platformVariantApprovalSubmissionKey(record);
+    if (!key) throw new TypeError("An exact approval submission requires an approved judgment.");
+    // Competing requests for the same judgment contend on the existing primary key.
+    const id = `variant-approval-exact-${createHash("sha256").update(key).digest("hex")}`;
+    const saved = await insert(normalizePlatformVariantApproval({ ...record, platformVariantApprovalId: id }));
+    if (saved) return { approval: saved, inserted: true };
+    const existing = await get(id);
+    if (existing && platformVariantApprovalSubmissionKey(existing) === key) {
+      return { approval: existing, inserted: false };
+    }
+    throw persistenceError(id);
   }
 
   async function remove() {
@@ -172,7 +195,7 @@ RETURNING *`, [
     throw error;
   }
 
-  return assertPort("contentReviewRepository", { list, get, upsert, remove });
+  return assertPort("contentReviewRepository", { list, get, upsert, upsertExactApproval, remove });
 }
 
 export { rowRecord as contentReviewRecordFromRow };

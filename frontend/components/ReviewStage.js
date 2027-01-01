@@ -459,8 +459,8 @@ export default function ReviewStage({
 
       <div className="export-row">
         <div>
-          <strong>Take the full campaign with you</strong>
-          <span>Export every selected draft.</span>
+          <strong>Export campaign drafts</strong>
+          <span>Export draft text and campaign details. Keep image files separately.</span>
         </div>
         <button
           onClick={onExportMarkdown}

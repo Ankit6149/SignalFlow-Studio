@@ -260,6 +260,22 @@ body .resultHeader strong {
   gap: 0.4rem;
 }
 
+.assistantDraftForm {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.assistantDraftForm label > span,
+.assistantDraftForm textarea,
+.assistantDraftForm > small,
+.assistantDraftForm button {
+  font-size: 0.875rem;
+}
+
+.assistantDraftForm p {
+  margin: 0.35rem 0;
+}
+
 .changeRequestMeta {
   display: flex;
   align-items: baseline;
@@ -398,4 +414,65 @@ body .resultHeader strong {
   .hostedHistorySelection > header { align-items: stretch; flex-direction: column; }
   .hostedHistorySelection > header button { align-self: flex-start; }
   .hostedCompare { grid-template-columns: 1fr; }
+}
+
+.carouselEditor {
+  margin: .85rem 0;
+  padding: .8rem;
+  border: 1px solid var(--line, #d6d1c8);
+  border-radius: .75rem;
+}
+
+.carouselEditor p,
+.carouselFiles {
+  font-size: .85rem;
+  line-height: 1.5;
+}
+
+.carouselEditor button {
+  min-height: 2.75rem;
+  padding: .45rem .65rem;
+  border: 1px solid var(--line, #d6d1c8);
+  border-radius: .45rem;
+  background: var(--surface, #fff);
+  color: var(--text, #24211d);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.carouselEditor button:not(:disabled):hover {
+  background: var(--surface-subtle, #f4f1eb);
+}
+
+.carouselEditor button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.carouselEditor button:disabled {
+  color: var(--muted, #6f6b65);
+  opacity: .68;
+}
+
+.carouselActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.carouselFiles {
+  display: grid;
+  gap: .4rem;
+  padding-inline-start: 1.4rem;
+}
+
+.carouselFiles li {
+  overflow-wrap: anywhere;
+}
+
+.carouselFileRow > span {
+  display: inline-block;
+  margin-bottom: .3rem;
+  font-weight: 650;
 }

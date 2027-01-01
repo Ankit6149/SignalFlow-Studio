@@ -19,6 +19,8 @@ function conciseReview(reviewInput = null) {
     ...(Array.isArray(review.boundaryPrecheck?.warnings) ? review.boundaryPrecheck.warnings : []),
     ...(Array.isArray(review.evidence?.findings) ? review.evidence.findings : []),
     ...(Array.isArray(review.authenticity?.findings) ? review.authenticity.findings : []),
+    // The route has already condensed the review when the prompt builder normalizes again.
+    ...(Array.isArray(review.findings) ? review.findings : []),
   ]) {
     if (!item || typeof item !== "object") continue;
     findings.push({

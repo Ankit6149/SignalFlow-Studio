@@ -58,6 +58,10 @@
   background: color-mix(in srgb, var(--surface-subtle, #f4f1eb) 88%, transparent);
 }
 
+.previewItem img[data-carousel] {
+  background: #fff;
+}
+
 .previewItem figcaption {
   display: grid;
   gap: 0.55rem;
@@ -151,4 +155,39 @@
     grid-template-columns: 1fr;
     gap: 0.1rem;
   }
+}
+
+.pageNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .45rem;
+  padding: .65rem .8rem 0;
+  font-size: .82rem;
+}
+
+.pageNavigation button {
+  min-height: 2.75rem;
+  padding: .4rem .6rem;
+  border: 1px solid var(--line, #d6d1c8);
+  border-radius: .45rem;
+  background: var(--surface, #fff);
+  color: var(--text, #24211d);
+  font: inherit;
+  font-weight: 600;
+}
+
+.pageNavigation button:not(:disabled):hover {
+  background: var(--surface-subtle, #f4f1eb);
+}
+
+.pageNavigation button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.pageNavigation button:disabled {
+  color: var(--muted, #6f6b65);
+  opacity: .68;
 }

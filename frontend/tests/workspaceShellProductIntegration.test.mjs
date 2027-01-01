@@ -86,7 +86,11 @@ test("workspace shell has an intentional mobile drawer and accessibility states"
   assert.match(shell, /href="#workspace-content"/);
   assert.match(shell, /id="workspace-content"/);
   assert.match(shell, /tabIndex=\{-1\}/);
-  assert.match(shell, /aria-label="Close navigation"/);
+  assert.match(shell, /onClick=\{closeNavigation\}>Close navigation<\/button>/);
+  assert.match(shell, /aria-modal=\{open \|\| undefined\}/);
+  assert.match(shell, /menuButtonRef\.current\?\.focus\(\)/);
+  assert.match(shell, /closeButtonRef\.current\?\.focus\(\)/);
+  assert.match(shell, /aria-label="Menu, workspace navigation"/);
   assert.match(shell, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(css, /@media \(max-width: 980px\)/);
   assert.match(css, /transform:\s*translateX\(-105%\)/);

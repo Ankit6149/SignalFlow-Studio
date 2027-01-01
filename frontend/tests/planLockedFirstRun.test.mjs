@@ -32,7 +32,27 @@ test("Plan warns in plain words when connected ideas cannot load", async () => {
 test("origin labels read as plain English everywhere they appear", async () => {
   for (const path of ["../components/PlanWorkspace.js", "../components/TodayWorkspace.js", "../components/TodayOpportunityQueue.js"]) {
     const text = await source(path);
-    assert.match(text, /"Connected source" : "Created here"/, path);
+    assert.match(text, /"Workspace" : "This browser"/, path);
     assert.doesNotMatch(text, /"Direct create"/, path);
   }
+});
+
+test("Plan opens saved local drafts without presenting the prepared angle as the owner's selection", async () => {
+  const [plan, panel] = await Promise.all([
+    source("../components/PlanWorkspace.js"),
+    source("../components/CampaignPlanPanel.js"),
+  ]);
+  assert.match(plan, /<CampaignPlanPanel key=\{activeEntry\.key\} opportunity=\{active\} selectedAngle=\{selectedAngle\}/);
+  assert.match(panel, /const \{ strategy, contentPiece \} = bundle;\s+if \(!selectedAngle && !strategy\)/);
+  assert.match(panel, /contentPiece \? "Review your saved plan and drafts\."/);
+  assert.match(panel, /strategy\?\.approvalOrigin === "autopilot_policy"/);
+});
+
+test("revision history labels the working version without implying publication", async () => {
+  const [history, styles] = await Promise.all([
+    source("../components/RevisionHistoryPanel.js"),
+    source("../components/RevisionHistoryPanel.module.css"),
+  ]);
+  assert.match(history, /entry\.isCurrent \? "Current" : originLabel/);
+  assert.doesNotMatch(styles, /content:\s*"[^"]*\blive\b[^"]*"/);
 });

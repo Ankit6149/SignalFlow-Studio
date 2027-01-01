@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 45;
 
 const MAX_BODY_BYTES = 32 * 1024;
-const ACTIONS = new Set(["select_angle", "select_recommended", "custom_angle", "reject", "snooze", "refresh"]);
+const ACTIONS = new Set(["select_angle", "select_recommended", "custom_angle", "reject", "snooze", "refresh", "evaluate"]);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -109,8 +109,8 @@ export async function PATCH(request) {
     const { opportunityApplication, continuationApplication } = applications(request);
     let opportunity;
 
-    if (action === "refresh") {
-      const result = await continuationApplication.continueToOpportunity(required(body.signalId, "signalId"), { refresh: true });
+    if (action === "refresh" || action === "evaluate") {
+      const result = await continuationApplication.continueToOpportunity(required(body.signalId, "signalId"), { refresh: action === "refresh" });
       opportunity = result.opportunity;
     } else {
       const opportunityId = required(body.opportunityId, "opportunityId");

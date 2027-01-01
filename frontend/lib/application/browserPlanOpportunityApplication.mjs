@@ -85,8 +85,8 @@ function profileInput(bundle = {}) {
   });
 }
 
-function sameProfile(left, right) {
-  return JSON.stringify(profileInput(left)) === JSON.stringify(profileInput(right));
+function hasMinimalProfile(profile) {
+  return Boolean(profile?.identity && profile?.voice && profile?.boundary);
 }
 
 export function createBrowserPlanOpportunityApplication({
@@ -146,14 +146,15 @@ export function createBrowserPlanOpportunityApplication({
   }
 
   async function ensureHostedIdentity() {
+    const current = await hostedIdentity.getMinimalProfile();
+    if (hasMinimalProfile(current.profile)) return current;
+
     const localProfile = await getIdentityApplication().getMinimalProfile();
-    if (!localProfile?.identity || !localProfile?.voice || !localProfile?.boundary) {
-      const error = new Error("Set up your explicit Voice profile before SignalFlow builds the connected-source plan.");
+    if (!hasMinimalProfile(localProfile)) {
+      const error = new Error("Set up your Voice before SignalFlow builds the workspace plan.");
       error.code = "voice_profile_required";
       throw error;
     }
-    const current = await hostedIdentity.getMinimalProfile();
-    if (sameProfile(localProfile, current.profile)) return current;
     return hostedIdentity.saveMinimalProfile(profileInput(localProfile));
   }
 

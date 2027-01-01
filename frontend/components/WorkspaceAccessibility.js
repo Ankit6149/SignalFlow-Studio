@@ -130,7 +130,7 @@ export default function WorkspaceAccessibility() {
         title.textContent = "Drop, browse, or paste source files";
       }
       if (description) {
-        const copy = "Paste screenshots with Ctrl+V or ⌘V. Text and code are extracted; images remain visual asset references.";
+        const copy = "Paste screenshots with Ctrl+V or ⌘V. SignalFlow reads text and code. Images add source references only.";
         if (description.textContent !== copy) description.textContent = copy;
         if (!description.id) description.id = "source-upload-description";
         setAttributeIfChanged(upload, "aria-describedby", description.id);

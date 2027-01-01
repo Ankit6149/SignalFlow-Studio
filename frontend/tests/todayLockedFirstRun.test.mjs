@@ -11,18 +11,18 @@ test("Today treats a missing owner session as locked, not as an error", async ()
   assert.match(today, /const hostedLocked = hostedDecisionStatus === "error"/);
   assert.match(today, /hostedDecisionError\?\.status === 401 \|\| hostedDecisionError\?\.code === "owner_session_required"/);
   // The red alert is for genuine failures; the unlock bar already covers locked.
-  assert.match(today, /\{hostedDecisionStatus === "error" && !hostedLocked && \(/);
+  assert.match(today, /\{hostedDecisionStatus === "error" && !hostedLocked && !focusedOpportunity && \(/);
 });
 
 test("locked fresh users still get the Capture your first Signal starter", async () => {
   const today = await source("../components/TodayWorkspace.js");
-  assert.match(today, /opportunityCount === 0 \|\| \(hostedLocked && opportunityCount < 0\)/);
+  assert.match(today, /!sourcesLoading && \(opportunityCount === 0 \|\| opportunityCount === -1\)/);
   assert.match(today, /Capture your first Signal\./);
 });
 
 test("Today never claims all clear while the hosted source is unreadable", async () => {
   const today = await source("../components/TodayWorkspace.js");
-  assert.match(today, /const allClear = !inboxLoading[\s\S]*?hostedDecisionStatus === "ready"/);
+  assert.match(today, /const allClear = !focusedOpportunity && !inboxLoading && !sourcesLoading[\s\S]*?hostedDecisionStatus === "ready"/);
   assert.match(today, /Today will not claim all clear until it can check/);
 });
 

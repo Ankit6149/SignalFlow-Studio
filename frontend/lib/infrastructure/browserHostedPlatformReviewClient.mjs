@@ -43,6 +43,7 @@ function normalizeReviewBundle(input) {
     approvalValid: Boolean(input.approvalValid),
     isCurrent: Boolean(input.isCurrent),
     planningCurrent: Boolean(input.planningCurrent),
+    sourceCurrent: input.sourceCurrent !== false,
   });
 }
 
@@ -137,6 +138,26 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
     return normalizeBundle(data.bundle || {});
   }
 
+  async function previewAssistantDraft(contentPieceId, platformVariantId) {
+    const query = new URLSearchParams({
+      contentPieceId: required(contentPieceId, "contentPieceId"),
+      assistantDraftVariantId: required(platformVariantId, "platformVariantId"),
+    });
+    const data = await request("GET", null, `?${query}`);
+    return data.assistantDraft;
+  }
+
+  async function saveAssistantDraft(contentPieceId, platformVariantId, { previewToken, content }) {
+    const data = await request("POST", {
+      action: "save_assistant_draft",
+      contentPieceId: required(contentPieceId, "contentPieceId"),
+      platformVariantId: required(platformVariantId, "platformVariantId"),
+      previewToken: required(previewToken, "previewToken"),
+      content,
+    });
+    return normalizePlatformVariantRevision(data.revision);
+  }
+
   async function generateReady(contentPieceId) {
     const data = await request("POST", { action: "generate_ready", contentPieceId: required(contentPieceId, "contentPieceId") });
     return Object.freeze({
@@ -205,12 +226,13 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
     return normalizePlatformVariantReview(data.review);
   }
 
-  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, visibleMedia = [], note = "" } = {}) {
+  async function approveRevision(platformVariantId, platformVariantRevisionId, { expectedCurrentRevisionId, expectedReviewId, visibleMedia = [], note = "" } = {}) {
     const data = await request("POST", {
       action: "approve_revision",
       platformVariantId: required(platformVariantId, "platformVariantId"),
       platformVariantRevisionId: required(platformVariantRevisionId, "platformVariantRevisionId"),
       expectedCurrentRevisionId: required(expectedCurrentRevisionId, "expectedCurrentRevisionId"),
+      expectedReviewId: required(expectedReviewId, "expectedReviewId"),
       visibleMedia: normalizeVisibleMedia(visibleMedia),
       note: String(note || "").trim(),
     });
@@ -240,6 +262,8 @@ export function createBrowserHostedPlatformReviewClient({ fetchImpl = globalThis
 
   return Object.freeze({
     getBundle,
+    previewAssistantDraft,
+    saveAssistantDraft,
     generateReady,
     generateVariant,
     regenerateVariant,

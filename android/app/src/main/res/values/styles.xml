@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SignalFlow Studio</string>
+    <style name="SignalFlow" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#F7F6F1</item>
+        <item name="android:statusBarColor">#F7F6F1</item>
+        <item name="android:navigationBarColor">#F7F6F1</item>
+        <item name="android:colorAccent">#2B5745</item>
+    </style>
+</resources>

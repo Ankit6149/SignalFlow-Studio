@@ -21,6 +21,7 @@ export async function signalFlowRequest(path, {
   env = process.env,
   fetchImpl = globalThis.fetch,
   timeoutMs = 120000,
+  redirect,
   signal,
 } = {}) {
   if (typeof fetchImpl !== "function") {
@@ -65,12 +66,15 @@ export async function signalFlowRequest(path, {
       headers,
       body: requestBody === undefined ? undefined : JSON.stringify(requestBody),
       signal: controller.signal,
+      ...(redirect ? { redirect } : {}),
     });
     const text = await response.text();
     const data = safeJsonParse(text);
 
     if (!data || typeof data !== "object") {
-      throw new Error(`SignalFlow returned an unreadable response (HTTP ${response.status}).`);
+      const unreadable = new Error(`SignalFlow returned an unreadable response (HTTP ${response.status}).`);
+      unreadable.httpStatus = response.status;
+      throw unreadable;
     }
     if (!response.ok || data.ok === false) {
       const requestError = new Error(data.error || data.providerError?.message || `SignalFlow request failed (HTTP ${response.status}).`);

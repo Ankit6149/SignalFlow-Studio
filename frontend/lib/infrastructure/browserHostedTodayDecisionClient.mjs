@@ -112,11 +112,16 @@ function normalizeComingUpItem(input) {
       error.code = "hosted_today_contract_invalid";
       throw error;
     }
+    // Older inbox responses may omit the text. Keep those drafts reachable in Plan.
+    const copyable = item.status === "approved"
+      && (item.segments == null || (Array.isArray(item.segments) && item.segments.every((segment) => typeof segment === "string")));
     return Object.freeze({
       destination,
       platformVariantId: required(item.platformVariantId, "comingUp.platformVariantId"),
       platformVariantRevisionId: required(item.platformVariantRevisionId, "comingUp.platformVariantRevisionId"),
       status: "approved",
+      content: copyable && typeof item.content === "string" ? item.content : "",
+      segments: Object.freeze(copyable && Array.isArray(item.segments) ? [...item.segments] : []),
     });
   }) : [];
   if (!destinations.length) {

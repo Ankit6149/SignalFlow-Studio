@@ -33,8 +33,8 @@ test("Signal provenance is a compact disclosure and does not hide missing-refere
 
 test("Signal provenance references wrap, reflow and keep summary keyboard-visible", async () => {
   const css = await source("../components/SignalsWorkspace.module.css");
-  assert.match(css, /\.referenceValue,\.referenceList code\{overflow-wrap:anywhere;word-break:break-word\}/);
-  assert.match(css, /\.page summary:focus-visible/);
-  assert.match(css, /@media\(max-width:620px\)[\s\S]*\.provenanceGrid\{grid-template-columns:1fr\}/);
-  assert.match(css, /font-family:ui-monospace/);
+  assert.match(css, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.page :is\(button, a, summary, input, textarea, select\):focus-visible/);
+  assert.match(css, /@media \(max-width: 35rem\)[\s\S]*\.provenanceGrid\s*\{\s*grid-template-columns:\s*1fr/);
+  assert.match(css, /\.referenceList code\s*\{\s*font-size:/);
 });

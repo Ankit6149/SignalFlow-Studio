@@ -138,7 +138,7 @@ test("GP2 readiness route stays owner-authenticated, non-cacheable, request-scop
   assert.match(route, /requireOwnerAccess\(request\)/);
   assert.match(route, /cache-control": "private, no-store, max-age=0"/);
   assert.match(route, /gp2ReadinessStatus\(process\.env, \{/);
-  assert.match(route, /vercelRuntimeOidcAvailable\(request, process\.env\)/);
+  assert.match(route, /readVercelGatewayCredential\(request, process\.env\)/);
   assert.match(route, /searchParams\.get\("capture_probe"\) === "1"/);
   assert.match(route, /probeCdpBrowserAccess/);
   assert.doesNotMatch(route, /SIGNALFLOW_ACCESS_KEY\s*[:=]|GITHUB_APP_PRIVATE_KEY\s*[:=]|OPENAI_API_KEY\s*[:=]/);

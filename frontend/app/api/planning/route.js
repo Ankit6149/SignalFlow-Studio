@@ -237,14 +237,16 @@ export async function POST(request) {
     });
 
     let preparation = null;
-    try {
-      const production = createProductionHostedGp2PreparationApplication({
-        origin: new URL(request.url).origin,
-        database,
-      });
-      preparation = await production.preparationApplication.prepareContentPiece(result.contentPiece.contentPieceId);
-    } catch (error) {
-      preparation = failSoftPreparation(result, error);
+    if (body.draftMode !== "assistant") {
+      try {
+        const production = createProductionHostedGp2PreparationApplication({
+          origin: new URL(request.url).origin,
+          database,
+        });
+        preparation = await production.preparationApplication.prepareContentPiece(result.contentPiece.contentPieceId);
+      } catch (error) {
+        preparation = failSoftPreparation(result, error);
+      }
     }
 
     const plan = await planningApplication.getPlanBundle(opportunityId);

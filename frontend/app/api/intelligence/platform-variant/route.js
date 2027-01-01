@@ -1,4 +1,4 @@
-import { requireOwnerAccess } from "../../_auth";
+import { ownerIntelligenceError, requireOwnerAccess } from "../../_auth";
 import { generateJSON } from "../../../../lib/ai/generateJSON";
 import {
   acceptPlatformVariantDraft,
@@ -11,7 +11,7 @@ import {
   normalizeInferenceTask,
 } from "../../../../lib/inference/inferenceTasks.mjs";
 import { selectOperationalHostedInferenceProvider } from "../../../../lib/server/hostedInferenceProviderSelection.mjs";
-import { readVercelRuntimeOidcToken } from "../../../../lib/server/vercelRuntimeOidc.mjs";
+import { readVercelGatewayCredential } from "../../../../lib/server/vercelRuntimeOidc.mjs";
 
 export const maxDuration = 45;
 
@@ -27,9 +27,9 @@ function json(payload, status = 200) {
 export async function POST(request) {
   const accessError = requireOwnerAccess(request);
   const isOwner = accessError === null;
-  const gatewayCredential = isOwner ? readVercelRuntimeOidcToken(request, process.env) : "";
+  const gatewayCredential = isOwner ? readVercelGatewayCredential(request, process.env) : "";
   if (!isOwner) {
-    return json({ ok: false, code: "owner_session_required", error: "Unlock owner access to let SignalFlow do this work. Use the unlock panel on this page, then try again." }, 401);
+    return ownerIntelligenceError(accessError);
   }
 
   try {
@@ -53,6 +53,7 @@ export async function POST(request) {
     const requestedProvider = String(body?.provider || "").trim().toLowerCase();
     const selected = await selectOperationalHostedInferenceProvider({
       requestedProvider,
+      requestedModel: body?.model,
       env: process.env,
       gatewayCredential,
     });
@@ -64,7 +65,7 @@ export async function POST(request) {
       }, 503);
     }
 
-    const { providerId, meta } = selected;
+    const { providerId, meta, model } = selected;
     if (!isOwner && OWNER_ONLY_ENDPOINT_PROVIDERS.has(providerId)) {
       return accessError || json({ ok: false, code: "owner_route_required", error: "This inference route requires an authenticated owner session." }, 401);
     }
@@ -76,11 +77,10 @@ export async function POST(request) {
       return json({ ok: false, code: error.code || "inference_route_denied", error: error.message }, 403);
     }
 
-    const model = String(body?.model || process.env.DEFAULT_MODEL_NAME || meta.defaultModel || "").trim();
     const raw = await generateJSON({
       provider: providerId,
       prompt: buildPlatformVariantPrompt(input),
-      modelOverride: model || null,
+      modelOverride: model,
       config: {
         allowServerKey: isOwner,
         apiKey: providerId === "vercel_gateway" ? gatewayCredential : undefined,
@@ -97,7 +97,7 @@ export async function POST(request) {
         taskId: task.taskId,
         taskType: task.taskType,
         provider: providerId,
-        model: model || meta.defaultModel || "default",
+        model,
         routeKind: route.routeKind,
         promptVersion: "platform_variant_v1",
         generatedAt,

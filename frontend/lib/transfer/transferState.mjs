@@ -1,5 +1,7 @@
 import { TRANSFER_STATUSES } from "./transferApplication.mjs";
 
+export const BROWSER_LIBRARY_WORKSPACE_ID = "local-browser";
+
 export function createInitialTransferState() {
   return {
     status: "idle",
@@ -7,7 +9,7 @@ export function createInitialTransferState() {
     preview: null,
     report: null,
     error: "",
-    destinationWorkspaceId: "local-browser",
+    destinationWorkspaceId: BROWSER_LIBRARY_WORKSPACE_ID,
     conflictPolicy: "skip",
     selectedFileName: "",
   };

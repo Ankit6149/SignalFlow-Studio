@@ -196,7 +196,7 @@ test("successful live CDP check proves screenshot worker reachability", () => {
 test("GP2 readiness route is owner-only, no-store and resolves request-scoped OIDC without exposing it", () => {
   const route = fs.readFileSync(path.join(ROOT, "app", "api", "gp2", "readiness", "route.js"), "utf8");
   assert.match(route, /requireOwnerAccess\(request\)/);
-  assert.match(route, /vercelRuntimeOidcAvailable\(request, process\.env\)/);
+  assert.match(route, /readVercelGatewayCredential\(request, process\.env\)/);
   assert.match(route, /gp2ReadinessStatus\(process\.env, \{/);
   assert.match(route, /capture_probe/);
   assert.match(route, /probeCdpBrowserAccess/);

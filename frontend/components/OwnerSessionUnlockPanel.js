@@ -19,6 +19,15 @@ async function readJson(response) {
   return body;
 }
 
+export async function checkOwnerSession() {
+  const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
+  const body = await readJson(response);
+  if (body.misconfigured) return "unconfigured";
+  if (body.authenticated === true || body.locked === false) return "ready";
+  if (body.locked === true) return "locked";
+  throw new Error("Owner session status is unavailable.");
+}
+
 function messageFor(error) {
   if (error?.status === 401 || error?.code === "owner_session_required") return "That owner key was not accepted. Check the private workspace key and try again.";
   if (error?.code === "owner_access_unconfigured") return "Owner access is not configured on this deployment yet.";
@@ -29,32 +38,25 @@ export default function OwnerSessionUnlockPanel({
   title = "Unlock this workspace to continue.",
   description = "Connected work stays private until your owner session is unlocked.",
   hint = "Only for drafts — saving a Signal works now.",
+  knownLocked = false,
+  onUnlocked,
 }) {
-  const [state, setState] = useState({ status: "checking", misconfigured: false });
+  const [state, setState] = useState({ status: knownLocked ? "locked" : "checking", misconfigured: false });
   const [ownerKey, setOwnerKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [message, setMessage] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(knownLocked);
 
   useEffect(() => {
+    if (knownLocked) return;
     let cancelled = false;
-    async function check() {
-      try {
-        const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
-        const body = await readJson(response);
-        if (cancelled) return;
-        if (body.authenticated || body.locked === false) {
-          setState({ status: "ready", misconfigured: false });
-          return;
-        }
-        setState({ status: "locked", misconfigured: Boolean(body.misconfigured) });
-      } catch {
-        if (!cancelled) setState({ status: "locked", misconfigured: false });
-      }
-    }
-    void check();
+    checkOwnerSession().then((status) => {
+      if (!cancelled) setState({ status, misconfigured: status === "unconfigured" });
+    }).catch(() => {
+      if (!cancelled) setState({ status: "locked", misconfigured: false });
+    });
     return () => { cancelled = true; };
-  }, []);
+  }, [knownLocked]);
 
   async function unlock(event) {
     event.preventDefault();
@@ -71,7 +73,8 @@ export default function OwnerSessionUnlockPanel({
       });
       await readJson(response);
       setOwnerKey("");
-      window.location.reload();
+      if (onUnlocked) onUnlocked();
+      else window.location.reload();
     } catch (error) {
       setMessage(messageFor(error));
       setState({ status: "locked", misconfigured: error?.code === "owner_access_unconfigured" });
@@ -120,6 +123,7 @@ export default function OwnerSessionUnlockPanel({
             placeholder="Enter the private workspace key"
             autoComplete="current-password"
             required
+            autoFocus={knownLocked}
           />
           <button type="button" className={styles.reveal} onClick={() => setShowKey((value) => !value)} aria-label={showKey ? "Hide owner access key" : "Show owner access key"}>
             {showKey ? "Hide" : "Show"}

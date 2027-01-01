@@ -45,7 +45,7 @@ test("workspace shell navigates by job without a stage-tracker flow bar", () => 
   assert.doesNotMatch(shell, /SignalFlow content flow|from signal to publish/);
   assert.doesNotMatch(shell, /flowBar|FLOW_SURFACES|flowActive/);
   assert.ok(shell.indexOf('id: "signals"') < shell.indexOf('id: "today"'), "Signals leads the nav");
-  assert.match(shell, /label: "Setup"/);
+  assert.match(shell, /label: "More tools"/);
   assert.doesNotMatch(shell, /content operating system/);
   assert.match(shell, /href="#workspace-content"/);
   assert.match(shell, /id="workspace-content"/);

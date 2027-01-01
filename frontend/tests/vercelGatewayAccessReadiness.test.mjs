@@ -175,3 +175,23 @@ test("Gateway model eligibility success makes request-scoped OIDC operationally 
   assert.equal(inference.gatewayStatus, "authorized");
   assert.equal(inference.gatewayStatusCode, 200);
 });
+
+test("an invalid model ID cannot pass on another catalog entry's eligibility", async () => {
+  const result = await probeVercelGatewayAccess({
+    credential: "fixture",
+    modelId: "google/" + "x".repeat(250),
+    fetchImpl: async () => assert.fail("An invalid model should be rejected before requesting the catalog"),
+  });
+  assert.equal(result.available, false);
+  assert.equal(result.status, "model_unavailable");
+});
+
+test("an exact Gateway probe normalizes the catalog type and requires a language model", async () => {
+  const inspect = (type) => probeVercelGatewayAccess({
+    credential: "fixture",
+    modelId: MODEL,
+    fetchImpl: async () => Response.json({ data: [{ id: MODEL, type, model_eligibility: { status: "eligible" } }] }),
+  });
+  assert.equal((await inspect(" Language ")).available, true);
+  assert.equal((await inspect("embedding")).available, false);
+});

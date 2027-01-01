@@ -46,7 +46,7 @@ test("landing describes only the currently demonstrated source narrative and rev
   assert.match(page, /LinkedIn \+ X drafts/);
   assert.match(page, /Written from the Signal on the left/);
   assert.match(page, /In your Voice/);
-  assert.match(page, /Nothing is copyable until you approve it/);
+  assert.match(page, /Approve the exact words to unlock the copy action/);
   assert.doesNotMatch(page, /auto[- ]?publish|fully autonomous|publishes without approval/i);
 });
 

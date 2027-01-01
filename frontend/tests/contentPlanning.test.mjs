@@ -244,6 +244,45 @@ test("application refuses to plan before angle selection and before Voice setup"
   await assert.rejects(() => appNoVoice.buildStrategy("opportunity-1"), (error) => error.code === "voice_profile_required");
 });
 
+for (const checkpoint of ["before dispatch", "during inference"]) {
+  test(`strategy planning preserves a privacy change ${checkpoint}`, async () => {
+    const source = manualSignal();
+    const signalRepository = createMemoryContentSignalRepository([source]);
+    const planningRepository = createMemoryContentPlanningRepository();
+    const ids = createDeterministicIdService("privacy");
+    const identity = await configuredIdentityApplication(ids);
+    const restrict = () => signalRepository.upsert({ ...source, privacyClassification: "restricted" });
+    let inferenceCalls = 0;
+    const app = createContentPlanningApplication({
+      contentPlanningRepository: planningRepository,
+      contentOpportunityRepository: createMemoryContentOpportunityRepository([opportunity()]),
+      contentSignalRepository: signalRepository,
+      identityApplication: {
+        ...identity,
+        async createIdentityContextSnapshot(input) {
+          const snapshot = await identity.createIdentityContextSnapshot(input);
+          if (checkpoint === "before dispatch") await restrict();
+          return snapshot;
+        },
+      },
+      inferenceAdapter: {
+        async execute({ task }) {
+          inferenceCalls += 1;
+          if (checkpoint === "during inference") await restrict();
+          return { output: proposal(), provenance: { taskId: task.taskId } };
+        },
+      },
+      clock: { now: () => NOW },
+      idService: ids,
+    });
+
+    await assert.rejects(app.buildStrategy("opportunity-1"), { code: "stale_strategy_source" });
+    assert.equal(inferenceCalls, checkpoint === "before dispatch" ? 0 : 1);
+    assert.deepEqual(await planningRepository.list(), []);
+    assert.equal((await signalRepository.get(source.signalId)).privacyClassification, "restricted");
+  });
+}
+
 test("application persists strategy, reuses unchanged profile versions, and approval creates only LinkedIn/X variant records", async () => {
   const ids = createDeterministicIdService("golden");
   const identityApplication = await configuredIdentityApplication(ids);

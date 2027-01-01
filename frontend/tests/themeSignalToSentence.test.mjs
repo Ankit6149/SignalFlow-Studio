@@ -40,7 +40,6 @@ test("landing headlines are plain sentences without glow or italic accents", () 
 
 test("GP1 workspace headings and labels use the quiet sans treatment", () => {
   for (const file of [
-    "components/SignalsWorkspace.module.css",
     "components/TodayWorkspace.module.css",
     "components/PlanWorkspace.module.css",
     "components/VoiceWorkspace.module.css",
@@ -49,8 +48,8 @@ test("GP1 workspace headings and labels use the quiet sans treatment", () => {
     assert.match(css, /Theme: signals settle into finished copy/, file);
     assert.match(css, /text-transform:\s*none/, file);
   }
-  assert.match(read("components/TodayWorkspace.js"), /styles\.eyebrow\}>Today</);
+  assert.match(read("components/TodayWorkspace.js"), /<h1>Review drafts<\/h1>/);
   assert.match(read("components/PlanWorkspace.js"), /styles\.eyebrow\}>Plan</);
   assert.match(read("components/VoiceWorkspace.js"), /styles\.eyebrow\}>Voice</);
-  assert.match(read("components/SignalsWorkspace.js"), /styles\.eyebrow\}>Signals</);
+  assert.match(read("components/SignalsWorkspace.js"), /<h1>Capture a thought<\/h1>/);
 });

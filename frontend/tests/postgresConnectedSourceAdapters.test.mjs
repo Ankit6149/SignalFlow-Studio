@@ -118,6 +118,20 @@ test("Postgres row mapping round-trips canonical SourceConnection and ContentSig
   });
 });
 
+test("Postgres interpretation checks the signal snapshot and writes only status fields", async () => {
+  const expected = __testables.signalFromRow(contentSignalRow());
+  const db = fakeDatabase([[], [{ signal_id: expected.signalId }]]);
+  const sources = createPostgresContentSignalRepository({ database: db, workspaceId: expected.workspaceId });
+  assert.equal(await sources.markInterpretedIfCurrent(expected, NOW), false);
+  assert.equal(await sources.markInterpretedIfCurrent(expected, NOW), true);
+  const [call] = db.calls;
+  assert.match(call.statement, /SET status = 'interpreted', updated_at = \$3::timestamptz, status_changed_at = \$3::timestamptz\s+WHERE/);
+  assert.match(call.statement, /status = 'new' AND updated_at = \$4::timestamptz/);
+  assert.match(call.statement, /privacy_classification = \$5 AND headline = \$6 AND summary = \$7/);
+  assert.deepEqual(call.params, [expected.signalId, expected.workspaceId, NOW, expected.updatedAt,
+    expected.privacyClassification, expected.headline, expected.summary, expected.boundaryNote]);
+});
+
 test("trusted source lookup is installation-scoped while ordinary repository access requires workspace scope", async () => {
   const db = fakeDatabase([[sourceConnectionRow()]]);
   const trusted = createPostgresSourceConnectionRepository({ database: db, trustedServerLookup: true });
